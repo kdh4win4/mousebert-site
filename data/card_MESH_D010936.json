@@ -1,0 +1,1 @@
+{"mol_id":"MESH:D010936","label":"Plant Extracts","alias_ids":["MESH:D010936"],"evidence":{"best_pchembl":null,"n_mouse_direct":0,"max_clinical_stage":null,"n_warnings":0,"cytotox_um":null,"is_natural":false},"top_affinities":[],"iuphar":[],"n_indications":0,"warnings":[],"axes":[{"axis":"parkinson","score":52.5},{"axis":"lifespan","score":49.6},{"axis":"motor","score":8.6}]}

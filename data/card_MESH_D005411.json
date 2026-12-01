@@ -1,0 +1,1 @@
+{"mol_id":"MESH:D005411","label":"Flame Retardants","alias_ids":["MESH:D005411"],"evidence":{"best_pchembl":null,"n_mouse_direct":0,"max_clinical_stage":null,"n_warnings":0,"cytotox_um":null,"is_natural":false},"top_affinities":[],"iuphar":[],"n_indications":0,"warnings":[],"axes":[{"axis":"neurodegen","score":37.8},{"axis":"motor","score":29.1},{"axis":"lifespan","score":28.0}]}

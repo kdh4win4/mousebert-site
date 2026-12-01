@@ -1,0 +1,2141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>MouseBERT — mouse knowledge-graph triangulation</title>
+<meta name="description" content="MouseBERT ranks gene × phenotype × molecule hypotheses for Mus musculus — 1.8M knowledge-graph associations across MGI, ChEMBL, ToxCast, Open Targets, IUPHAR, NPASS and Reactome, with retrospective validation."/>
+<meta property="og:title" content="MouseBERT"/>
+<meta property="og:description" content="Knowledge-graph triangulation for mouse biology — 448,952 ranked hypotheses from six curated databases."/>
+<meta property="og:type" content="website"/>
+<meta property="og:url" content="https://mousebert.org"/>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 66 44'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='0'%3E%3Cstop offset='0' stop-color='%237A3FF2'/%3E%3Cstop offset='.55' stop-color='%23B52ECB'/%3E%3Cstop offset='1' stop-color='%23F0269C'/%3E%3C/linearGradient%3E%3C/defs%3E%3Ccircle cx='36' cy='14' r='5.2' fill='url(%23g)'/%3E%3Cpath d='M63.5,30 C61,23.5 54.5,20 48,19.5 C45,14.5 37.5,12 31,13.5 C21,15.8 11.5,21.5 10.5,28 C9.7,32.5 14,35.5 20.5,35.5 L56,35.5 C61.5,35.5 64.5,33 63.5,30 Z' fill='url(%23g)'/%3E%3Cpath d='M11.5,31.5 C3.5,35 -0.5,28.5 3,23.5' fill='none' stroke='url(%23g)' stroke-width='2.7' stroke-linecap='round'/%3E%3C/svg%3E"/>
+<script crossorigin src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.development.js"></script>
+<script crossorigin src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.development.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.2/babel.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;450;500;600&display=swap" rel="stylesheet">
+<style>html,body,#root{margin:0;padding:0;min-height:100%;background:#F3F2FC}*{box-sizing:border-box}</style>
+</head>
+<body>
+<!-- The frontend auto-detects the backend (127.0.0.1 / localhost on :8000/:8001).
+     To force a specific URL, uncomment and edit the next line:
+<script>window.MOUSEBERT_BACKEND="http://127.0.0.1:8000";</script> -->
+
+<script>
+/* ── STATIC MODE (mousebert.org) ──
+   Precomputed KB v8 bundle in ./data — every /api/* fetch is intercepted here,
+   so the React app and the shell run unmodified without a backend.
+   Delete this block (or serve /api/*) to go back to live mode. */
+(function(){
+  const _fetch=window.fetch.bind(window);
+  const SAN=s=>String(s).replace(/[^A-Za-z0-9]/g,'_');
+  const J=(o,st)=>Promise.resolve(new Response(JSON.stringify(o),{status:st||200,headers:{'Content-Type':'application/json'}}));
+  const F=p=>_fetch('data/'+p).then(r=>{if(!r.ok)throw new TypeError('missing '+p);return r});
+  let _c=null; const canned=()=>(_c||(_c=_fetch('data/canned.json').then(r=>r.json())));
+  window.fetch=function(url,opt){
+    const u=String(url), i=u.indexOf('/api/');
+    if(i<0) return _fetch(url,opt);
+    const [path,qs]=u.slice(i+5).split('?'), P=new URLSearchParams(qs||'');
+    if(path==='health')        return F('health.json');
+    if(path==='axes')          return F('axes.json');
+    if(path==='hypotheses')    return F('hyp_'+P.get('axis')+'.json');
+    if(path==='evidence_card') return F('card_'+SAN(P.get('id'))+'.json');
+    if(path==='assay_design')  return canned().then(c=>{
+      const q=(P.get('molecule')||'').trim().toLowerCase(), ax=P.get('axis');
+      const hit=c.assay.find(a=>a.axis===ax&&(a.q===q||a.label.toLowerCase().indexOf(q)>=0||q.indexOf(a.q)>=0));
+      return hit?F(hit.file):J({detail:'static demo'},404);
+    });
+    if(path==='model_finder')  return canned().then(c=>{
+      const q=(P.get('gene')||'').trim().toLowerCase();
+      const hit=c.model.find(m=>m.q===q||m.symbol.toLowerCase()===q);
+      return hit?F(hit.file):J({detail:'static demo'},404);
+    });
+    return Promise.reject(new TypeError('static mode: no backend ('+path+')'));
+  };
+  window.MOUSEBERT_STATIC=true;
+  addEventListener('load',()=>{let n=0;const t=setInterval(()=>{
+    document.querySelectorAll('.pill.off').forEach(p=>{p.childNodes.forEach(c=>{
+      if(c.nodeType===3&&/offline/.test(c.nodeValue))c.nodeValue='demo';});});
+    if(++n>14)clearInterval(t)},700);
+    // pre-run one example in each interactive section so they never sit empty
+    setTimeout(()=>{try{
+      const q=document.getElementById('asq'), g=document.getElementById('mfq');
+      if(q&&!q.value){q.value='sirolimus';
+        const sel=document.getElementById('asax'); if(sel)sel.value='lifespan';
+        document.getElementById('asgo').click();}
+      if(g&&!g.value){g.value='Mtor'; document.getElementById('mfgo').click();}
+    }catch(e){}},2200)});
+})();
+</script>
+
+<section id="mb-hero" aria-label="MouseBERT overview">
+  <canvas id="mbgcanvas" aria-hidden="true"></canvas>
+  <div class="hscrim" aria-hidden="true"></div>
+  <div class="hwrap">
+    <div class="hkick" id="hkick">KNOWLEDGE-GRAPH TRIANGULATION &middot; <i>MUS MUSCULUS</i></div>
+    <h1 class="htitle">
+      <svg class="hmouse" viewBox="0 0 66 40" aria-hidden="true">
+        <defs><linearGradient id="hSil" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stop-color="#B08CFF"/><stop offset=".55" stop-color="#E06CF0"/><stop offset="1" stop-color="#FF7CC4"/></linearGradient></defs>
+        <circle cx="36" cy="12" r="5.2" fill="url(#hSil)"/>
+        <path d="M63.5,28 C61,21.5 54.5,18 48,17.5 C45,12.5 37.5,10 31,11.5 C21,13.8 11.5,19.5 10.5,26 C9.7,30.5 14,33.5 20.5,33.5 L56,33.5 C61.5,33.5 64.5,31 63.5,28 Z" fill="url(#hSil)"/>
+        <path d="M11.5,29.5 C3.5,33 -0.5,26.5 3,21.5" fill="none" stroke="url(#hSil)" stroke-width="2.7" stroke-linecap="round"/>
+      </svg>
+      <span>Mouse<span class="hb">BERT</span></span>
+    </h1>
+    <p class="hsub" id="hsub">Every hypothesis is a triangle — <b>gene &times; phenotype &times; molecule</b>. MouseBERT crosses the mouse literature with six curated databases to rank which triangles are worth testing.</p>
+    <div class="hstats">
+      <div class="hstat"><b data-n="1821087">0</b><span id="hs1">graph associations</span></div>
+      <div class="hstat"><b data-n="448952">0</b><span id="hs2">ranked hypotheses</span></div>
+      <div class="hstat"><b data-n="222420">0</b><span id="hs3">molecules</span></div>
+      <div class="hstat"><b data-n="6">0</b><span id="hs4">curated sources</span></div>
+    </div>
+    <div class="hcta">
+      <button class="hbtn" id="hc1" onclick="MB.go('axes')">Explore the axes</button>
+      <button class="hbtn ghost" id="hc2" onclick="MB.go('meth')">How it works</button>
+    </div>
+    <div class="hsrcs">MGI &middot; ChEMBL &middot; ToxCast &middot; Open Targets &middot; IUPHAR &middot; NPASS &middot; Reactome &middot; Europe PMC</div>
+  </div>
+</section>
+
+<div id="root"></div>
+<script type="text/babel">
+const{useState,useEffect,useRef,useLayoutEffect}=React;
+
+/* ───────── backend client (auto-detecting) ─────────
+   Probes common local addresses and uses the first that answers /api/health,
+   so it works regardless of port (8000/8001) or macOS localhost↔127.0.0.1 (IPv6).
+   Force a specific URL by setting window.MOUSEBERT_BACKEND before this script.   */
+function _backendCandidates(){
+  const list=[],push=u=>{if(u&&!list.includes(u))list.push(u)};
+  const ov=window.MOUSEBERT_BACKEND||window.CELEGANSBERT_BACKEND||window.TRIBAYES_BACKEND;
+  if(ov){push(ov);push(ov.replace("localhost","127.0.0.1"));push(ov.replace("127.0.0.1","localhost"))}
+  if(location.protocol.startsWith("http")&&!/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname))push(location.origin);  // 프로덕션: 같은 오리진 /api 프록시 우선
+  for(const port of [8000,8001,8002])for(const host of ["127.0.0.1","localhost"])push(`http://${host}:${port}`);
+  return list;
+}
+let BACKEND=(window.MOUSEBERT_BACKEND||"http://127.0.0.1:8000").replace("localhost","127.0.0.1");
+let _backendResolved=false;
+async function resolveBackend(force){
+  if(_backendResolved&&!force)return BACKEND;
+  for(const base of _backendCandidates()){
+    try{
+      const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),2500);
+      const r=await fetch(base+"/api/health",{signal:ctl.signal});clearTimeout(to);
+      if(r.ok){BACKEND=base;_backendResolved=true;return base;}
+    }catch(e){}
+  }
+  return BACKEND;
+}
+async function withTimeout(p,ms=60000){const ctrl=new AbortController();const t=setTimeout(()=>ctrl.abort(),ms);try{return await p(ctrl.signal)}finally{clearTimeout(t)}}
+async function apiGet(path){const r=await withTimeout(s=>fetch(`${BACKEND}${path}`,{signal:s}));if(!r.ok)throw new Error(`HTTP ${r.status}`);return r.json()}
+async function apiPost(path,body){const r=await withTimeout(s=>fetch(`${BACKEND}${path}`,{method:"POST",signal:s,headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}));if(!r.ok)throw new Error(`HTTP ${r.status}`);return r.json()}
+async function apiAutocomplete(q,type){return apiGet(`/api/autocomplete?type=${type}&q=${encodeURIComponent(q)}`)}
+async function apiExpand(id,limit){return apiGet(`/api/expand?type=gene&id=${encodeURIComponent(id)}&limit=${limit||8}`)}
+async function apiEvidence(a,b,limit){return apiGet(`/api/evidence?a=${encodeURIComponent(a)}&b=${encodeURIComponent(b)}&limit=${limit||5}`)}
+async function apiDiscover(body){return apiPost("/api/discover",body)}
+function apiWarmup(payload){try{fetch(`${BACKEND}/api/warmup`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)})}catch(e){}}
+
+/* ───────── constants ───────── */
+const TYPES=["gene","phenotype","molecule"];
+const TLABEL={gene:"Gene",phenotype:"Phenotype / Disease",molecule:"Molecule / Drug"};
+const TSUB={gene:"mouse genes (MGI)",phenotype:"phenotypes & disease models",molecule:"compounds & drugs"};
+const COLOR={gene:"var(--gene)",phenotype:"var(--pheno)",molecule:"var(--mol)"};
+const MAX_PER=6;
+const pct=x=>`${(x*100).toFixed(1)}%`;
+const pctI=x=>`${Math.round(x*100)}%`;
+const fmt=n=>n>=1000?n.toLocaleString():`${n}`;
+const cap=s=>({gene:"Gene",phenotype:"Phenotype",molecule:"Molecule"})[s]||s;
+const lrFmt=lr=>{if(!isFinite(lr))return"∞";if(lr>=1000)return`10^${Math.round(Math.log10(lr))}`;if(lr>=10)return`${Math.round(lr)}×`;return`${lr.toFixed(1)}×`;};
+
+/* ───────── i18n (English default; 中文 / Español / 한국어) ───────── */
+const LANGS=[["en","EN"],["zh","中文"],["es","ES"],["ko","한국어"]];
+const T={
+  en:{tagline1:"Real-time literature grounding + ",tagline2:"Bayesian update",tagline3:" over ",tagline4:" for ",taglineTail:". Co-mention → PMI → posterior.",
+    genes:"genes",phenotypes:"phenotypes",molecules:"molecules",loadingKB:"loading KB…",demoData:"bundled demo data",
+    compose:"// compose query",abstracts:"Abstracts",fulltext:"Full text",
+    idle1:"Populate ",idle_two:"two",idle2:" columns to rank the third, or ",idle_three:"three",idle3:" for the full matrix.",
+    bridge1:"Matrix of your two axes + ranked ",bridge2:" candidates.",matrix1:"Full ",matrix2:" matrix across all three axes.",
+    clear:"Clear",run:"Run",runMatrix:"Run matrix",computing:"Computing…",
+    discover:"Discover",discovering:"Discovering…",discTitle:"Novel hypotheses",discSub:"Top predicted links your two anchors imply but the literature under-reports — ranked by predicted strength × novelty × support.",discNovel:"novel link",discPred:"predicted",discObs:"observed",discPost:"Posterior P",discCoh:"coherence",discSupport:"support",discEmpty:"No strong novel hypotheses from these anchors.",discExport:"Export #1 calc (.txt)",discExportHint:"Download the full Bayesian derivation of the top-ranked hypothesis as a text file.",discFormula:"How this posterior is computed",discFormulaFoot:"Hover shows the summary · export the .txt for the full co-mention→PMI→LR→posterior pipeline.",discHint:"Fill two or three axes — Discover ranks the most probable novel links with a Bayesian posterior.",
+    grounding1:"Grounding ",grounding2:" entities in ",grounding3:" — live counts take a few seconds.",
+    coherence:"coherence",cohDesc1:"mean posterior across sub-matrices · grounded in ",cohDesc2:" · ",
+    avg:"avg",max:"max",clickPapers:"click a cell for papers",
+    scaleLo:"low",scaleHi:"high",scaleCap:"cell = association · blue = weak / centre = chance (50%) / red = strong · click for papers",
+    presets:"// presets",spotlight:"// spotlight — most-cited paper per axis",spotEmpty:"add entities to see the top paper",
+    prior:"prior",assoc:"association",comention:"co-mentions obs/exp",pmiLift:"PMI · lift",semantic:"semantic prior",clickRead:"click → key papers →",
+    evAssoc:"association",fetching:"fetching key papers from Europe PMC…",
+    noPapers:"No direct co-mention papers found — the link may be indirect (Swanson ABC) rather than directly reported.",
+    cites:"cites",methodToggle:"method & data sources",
+    tiers:["very strong","strong","clear","weak / chance","weak","anti / none"],
+    sumCo:"co-mentioned in ",sumPapers:" papers",sumExp:" × the chance expectation (",sumExpEnd:")",sumPmi:"PMI ",sumBits:" bits",
+    sumIndirect:"almost no direct co-mention — possible indirect (latent) link"},
+  zh:{tagline1:"实时文献支撑 + ",tagline2:"贝叶斯更新",tagline3:"，覆盖 ",tagline4:" · 物种 ",taglineTail:"。共现 → PMI → 后验。",
+    genes:"基因",phenotypes:"表型",molecules:"分子",loadingKB:"加载知识库…",demoData:"内置演示数据",
+    compose:"// 构建查询",abstracts:"摘要",fulltext:"全文",
+    idle1:"至少填入 ",idle_two:"两",idle2:" 列以对第三列排序，或填 ",idle_three:"三",idle3:" 列生成完整矩阵。",
+    bridge1:"两轴矩阵 + 排序的 ",bridge2:" 候选。",matrix1:"完整 ",matrix2:" 三轴矩阵。",
+    clear:"清除",run:"运行",runMatrix:"运行矩阵",computing:"计算中…",
+    discover:"发现",discovering:"发现中…",discTitle:"新假设",discSub:"由两个锚点推断、但文献很少共同提及的最可能关联 — 按预测强度×新颖度×支持度排序。",discNovel:"新连接",discPred:"预测",discObs:"观测",discPost:"后验概率 P",discCoh:"一致性",discSupport:"支持",discEmpty:"未从这些锚点发现强新假设。",discExport:"导出第1假设计算(.txt)",discExportHint:"将排名第一假设的完整贝叶斯推导下载为文本文件。",discFormula:"该后验如何计算",discFormulaFoot:"悬停显示摘要 · 导出 .txt 查看完整 共现→PMI→LR→后验 流程。",discHint:"填两个或三个轴 — Discover 用贝叶斯后验为最可能的新连接排序。",
+    grounding1:"正在 ",grounding2:" 中支撑 ",grounding3:" 个实体 — 实时计数需数秒。",
+    coherence:"一致性",cohDesc1:"子矩阵后验的几何均值 · 来源 ",cohDesc2:" · ",
+    avg:"均值",max:"最高",clickPapers:"点击单元查看论文",
+    scaleLo:"低",scaleHi:"高",scaleCap:"单元 = 关联度 · 蓝=弱 / 中=偶然(50%) / 红=强 · 点击看论文",
+    presets:"// 预设",spotlight:"// 焦点 — 各轴被引最高论文",spotEmpty:"添加实体后显示代表论文",
+    prior:"先验",assoc:"关联度",comention:"共现 观测/期望",pmiLift:"PMI · 提升",semantic:"语义先验",clickRead:"点击 → 关键论文 →",
+    evAssoc:"关联度",fetching:"正在从 Europe PMC 获取关键论文…",
+    noPapers:"未找到直接共现论文 — 可能是间接(Swanson ABC)关联而非直接报道。",
+    cites:"次被引",methodToggle:"方法与数据来源",
+    tiers:["极强关联","强关联","明显关联","弱/偶然","关联弱","反向/无关"],
+    sumCo:"文献中共现于 ",sumPapers:" 篇",sumExp:" 倍于偶然期望(",sumExpEnd:")",sumPmi:"PMI ",sumBits:" bits",
+    sumIndirect:"几乎无直接共现 — 可能为间接(潜在)关联"},
+  es:{tagline1:"Base bibliográfica en tiempo real + ",tagline2:"actualización bayesiana",tagline3:" sobre ",tagline4:" para ",taglineTail:". Co-mención → PMI → posterior.",
+    genes:"genes",phenotypes:"fenotipos",molecules:"moléculas",loadingKB:"cargando KB…",demoData:"datos de demo",
+    compose:"// componer consulta",abstracts:"Resúmenes",fulltext:"Texto completo",
+    idle1:"Rellena ",idle_two:"dos",idle2:" columnas para clasificar la tercera, o ",idle_three:"tres",idle3:" para la matriz completa.",
+    bridge1:"Matriz de tus dos ejes + candidatos ",bridge2:" clasificados.",matrix1:"Matriz completa ",matrix2:" en los tres ejes.",
+    clear:"Limpiar",run:"Ejecutar",runMatrix:"Ejecutar matriz",computing:"Calculando…",
+    discover:"Descubrir",discovering:"Descubriendo…",discTitle:"Hipótesis nuevas",discSub:"Vínculos más probables que implican tus dos anclas pero la literatura apenas menciona — por fuerza predicha × novedad × soporte.",discNovel:"vínculo nuevo",discPred:"predicho",discObs:"observado",discPost:"Posterior P",discCoh:"coherencia",discSupport:"soporte",discEmpty:"No hay hipótesis nuevas fuertes con estas anclas.",discExport:"Exportar cálculo #1 (.txt)",discExportHint:"Descarga la derivación bayesiana completa de la hipótesis principal como archivo de texto.",discFormula:"Cómo se calcula este posterior",discFormulaFoot:"El cursor muestra el resumen · exporta el .txt para el proceso completo.",discHint:"Rellena dos o tres ejes — Discover clasifica los vínculos nuevos más probables con posterior bayesiano.",
+    grounding1:"Fundamentando ",grounding2:" entidades en ",grounding3:" — el conteo tarda unos segundos.",
+    coherence:"coherencia",cohDesc1:"media geométrica de posteriors · fuente ",cohDesc2:" · ",
+    avg:"prom",max:"máx",clickPapers:"clic en una celda para ver artículos",
+    scaleLo:"bajo",scaleHi:"alto",scaleCap:"celda = asociación · azul = débil / centro = azar (50%) / rojo = fuerte · clic para artículos",
+    presets:"// ejemplos",spotlight:"// destacado — artículo más citado por eje",spotEmpty:"añade entidades para ver el artículo principal",
+    prior:"previa",assoc:"asociación",comention:"co-menciones obs/esp",pmiLift:"PMI · lift",semantic:"previa semántica",clickRead:"clic → artículos clave →",
+    evAssoc:"asociación",fetching:"obteniendo artículos clave de Europe PMC…",
+    noPapers:"No hay artículos de co-mención directa — el vínculo puede ser indirecto (Swanson ABC).",
+    cites:"citas",methodToggle:"método y fuentes de datos",
+    tiers:["muy fuerte","fuerte","clara","débil / azar","débil","inversa / nula"],
+    sumCo:"co-mencionado en ",sumPapers:" artículos",sumExp:" × la expectativa por azar (",sumExpEnd:")",sumPmi:"PMI ",sumBits:" bits",
+    sumIndirect:"casi sin co-mención directa — posible vínculo indirecto (latente)"},
+  ko:{tagline1:"실시간 문헌 grounding + ",tagline2:"베이지안 업데이트",tagline3:" · ",tagline4:" 대상 ",taglineTail:". 공동언급 → PMI → posterior.",
+    genes:"유전자",phenotypes:"표현형",molecules:"분자",loadingKB:"KB 로딩…",demoData:"데모 데이터",
+    compose:"// 쿼리 구성",abstracts:"초록",fulltext:"전문",
+    idle1:"",idle_two:"두",idle2:" 축을 채우면 세 번째를 랭킹, ",idle_three:"세",idle3:" 축이면 전체 매트릭스.",
+    bridge1:"두 축 매트릭스 + 랭킹된 ",bridge2:" 후보.",matrix1:"전체 ",matrix2:" 3축 매트릭스.",
+    clear:"지우기",run:"실행",runMatrix:"매트릭스 실행",computing:"계산 중…",
+    discover:"발견",discovering:"발견 중…",discTitle:"신규 가설",discSub:"두 앵커가 함의하지만 문헌에는 거의 없는 가장 유력한 연결 — 예측 강도 × 신규성 × 근거로 랭킹.",discNovel:"신규 연결",discPred:"예측",discObs:"관측",discPost:"사후확률 P",discCoh:"일관성",discSupport:"근거",discEmpty:"이 앵커로는 강한 신규 가설이 없습니다.",discExport:"1순위 계산식 내보내기(.txt)",discExportHint:"1순위 가설의 전체 Bayesian 유도 과정을 텍스트 파일로 저장합니다.",discFormula:"이 사후확률 계산 방법",discFormulaFoot:"호버하면 요약 · .txt로 내보내면 공존→PMI→LR→사후확률 전체 과정을 볼 수 있습니다.",discHint:"두세 축을 채우면 Discover가 가장 유력한 신규 연결을 Bayesian 사후확률로 순위화합니다.",
+    grounding1:"",grounding2:" 엔티티를 ",grounding3:"에서 grounding — 실시간 조회는 몇 초 걸립니다.",
+    coherence:"coherence",cohDesc1:"서브매트릭스 posterior 기하평균 · 출처 ",cohDesc2:" · ",
+    avg:"평균",max:"최고",clickPapers:"셀 클릭 시 논문",
+    scaleLo:"낮음",scaleHi:"높음",scaleCap:"셀 = 연관도 · 파랑=약함 / 중앙=우연(50%) / 빨강=강함 · 클릭 시 논문",
+    presets:"// 프리셋",spotlight:"// 주목 논문 — 각 축별 최다 피인용 1편",spotEmpty:"엔티티를 추가하면 대표 논문 표시",
+    prior:"prior",assoc:"연관도",comention:"공동언급 obs/exp",pmiLift:"PMI · lift",semantic:"semantic prior",clickRead:"클릭 → 핵심 논문 →",
+    evAssoc:"연관도",fetching:"Europe PMC에서 핵심 논문을 가져오는 중…",
+    noPapers:"직접 공동언급 논문을 찾지 못했습니다 — 직접 보고보다 간접(Swanson ABC) 연관일 수 있습니다.",
+    cites:"회 인용",methodToggle:"방법 & 데이터 출처",
+    tiers:["매우 강한 연관","강한 연관","뚜렷한 연관","약함/우연","연관 약함","역/비연관"],
+    sumCo:"문헌에서 ",sumPapers:"편에 함께 등장",sumExp:" · 우연 기대치의 ",sumExpEnd:"배",sumPmi:"PMI ",sumBits:" bits",
+    sumIndirect:"직접 공동언급 거의 없음 — 간접(잠재) 연관 가능성"},
+};
+let LANG="en";                       // set by App each render; read by tooltip/panel
+const tr=k=>(T[LANG]||T.en)[k];      // quick label lookup
+
+const FALLBACK={gene:["Trp53","Igf1","Mtor","Sirt1","App","Apoe","Sod1","Lep"],
+  phenotype:["Increased lifespan","Oxidative stress","Insulin resistance","Alzheimer disease model","Increased tumor incidence","Parkinson disease model"],
+  molecule:["Rapamycin","Metformin","Resveratrol","Doxorubicin","Streptozotocin","Paraquat","Leptin"]};
+
+/* 11 curated example queries, grounded in the lab's aging-drug work */
+const EXAMPLES=[
+  {t:"GH/IGF dwarf longevity",g:["Ghr","Prop1","Pou1f1"],p:["Increased lifespan"],m:["Rapamycin","Metformin"]},
+  {t:"IIS · rank geroprotectors",g:["Igf1r","Irs1","Foxo3"],p:["Increased lifespan"],m:[]},
+  {t:"mTOR / rapamycin",g:["Mtor","Rptor","Rps6kb1"],p:["Increased lifespan"],m:["Rapamycin"]},
+  {t:"AMPK / metformin",g:["Prkaa1","Prkaa2"],p:["Increased lifespan"],m:["Metformin"]},
+  {t:"sirtuin / NAD axis",g:["Sirt1","Sirt6"],p:["Increased lifespan"],m:["Resveratrol"]},
+  {t:"obesity / leptin",g:["Lep","Lepr","Mc4r"],p:["Obesity"],m:["Leptin"]},
+  {t:"STZ diabetes model",g:["Ins2"],p:["Hyperglycemia","Diabetes model"],m:["Streptozotocin"]},
+  {t:"oxidative-stress module",g:["Sod1","Sod2","Nfe2l2"],p:["Oxidative stress"],m:["Paraquat"]},
+  {t:"p53 · tumor suppression",g:["Trp53","Pten","Kras"],p:["Increased tumor incidence"],m:["Doxorubicin"]},
+  {t:"Alzheimer models",g:["App","Psen1","Apoe"],p:["Alzheimer disease model"],m:[]},
+  {t:"Parkinson · MPTP",g:["Snca","Lrrk2"],p:["Parkinson disease model"],m:["MPTP"]},
+  {t:"weak · housekeeping vs aging",g:["Actb","Gapdh"],p:["Increased lifespan"],m:[],weak:true},
+  {t:"weak · housekeeping vs oxidative",g:["Gapdh"],p:["Oxidative stress"],m:["Metformin"],weak:true},
+  {t:"weak · hemoglobin vs neuro",g:["Hbb-bs"],p:["Parkinson disease model"],m:["Resveratrol"],weak:true},
+];
+
+/* ╔══════════════════════════════════════════════════════════════════╗
+   ║  HEATMAP PALETTE — edit STOPS to recolor the matrix.               ║
+   ║  Each stop is [position 0..1, [R,G,B]]. The scale runs             ║
+   ║  blue (low / weak) → yellow (middle ~50%) → red (high / strong).   ║
+   ║  Extra stops in the 0.0-0.3 and 0.9-1.0 bands give visible         ║
+   ║  gradient WITHIN the blue and red families (so 97/98/99 differ).   ║
+   ║  Keep the .scalegrad CSS gradient in sync if you change these.     ║
+   ╚══════════════════════════════════════════════════════════════════╝ */
+const HEAT={
+  // Publication-grade diverging scale (ColorBrewer RdYlBu, reversed): clean,
+  // bright journal tones. blue (low) → pale yellow (chance) → red (high).
+  STOPS:[
+    [0.00,[ 49, 54,149]],  // deep blue        — strongest anti / ~0%
+    [0.10,[ 69,117,180]],  // blue
+    [0.22,[116,173,209]],  // medium blue
+    [0.32,[171,217,233]],  // light blue        (~30%)
+    [0.42,[224,243,248]],  // very light blue
+    [0.50,[255,255,191]],  // pale yellow       (chance / 50%)
+    [0.58,[254,224,144]],  // light amber       (~60%)
+    [0.68,[253,174, 97]],  // orange
+    [0.78,[244,109, 67]],  // orange-red        (~80%)
+    [0.88,[239, 59, 44]],  // bright red        (~90%)
+    [0.94,[215, 48, 39]],  // journal red       (~95%)
+    [1.00,[176, 26, 31]],  // rich red          — strongest (99%)
+  ],
+  GLOW_HI:"215,48,39",     // red glow rgb (high)
+  GLOW_LO:"69,117,180"     // blue glow rgb (low)
+};
+function heat(v){
+  const s=HEAT.STOPS;v=Math.max(0,Math.min(1,v));
+  let i=0;while(i<s.length-1&&v>s[i+1][0])i++;
+  const [p0,c0]=s[i],[p1,c1]=s[Math.min(i+1,s.length-1)];
+  const t=p1>p0?(v-p0)/(p1-p0):0;
+  const r=c0[0]+(c1[0]-c0[0])*t,g=c0[1]+(c1[1]-c0[1])*t,b=c0[2]+(c1[2]-c0[2])*t;
+  return `rgb(${r|0},${g|0},${b|0})`;
+}
+// subtle depth glow (octagon-shaped via CSS filter drop-shadow), tinted at extremes
+const heatGlowF=v=>{const d=Math.abs(v-.5)*2;const col=v>=.5?HEAT.GLOW_HI:HEAT.GLOW_LO;
+  return d>.45?`drop-shadow(0 1px 3px rgba(0,0,0,.10)) drop-shadow(0 0 ${(4+d*9)|0}px rgba(${col},${(0.14+d*0.22).toFixed(2)}))`:"drop-shadow(0 1px 3px rgba(0,0,0,.10))";};
+const heatText=v=>(v>.955||v<.085)?"#FFFFFF":"#2A2028";   // white ink only on the darkest ends
+
+/* Display value: de-saturate the top so strong pairs read as a MEANINGFUL
+   95–99% spread (driven by nPMI) instead of all pinning at the 98% ceiling.
+   Mid/low values pass through unchanged. Edit HI_LOW / HI_HIGH to retune. */
+const DISP={HI_LOW:0.95, HI_HIGH:0.99, STRONG_AT:0.90, NPMI_FULL:0.65};
+function dispVal(cell){
+  const p=cval(cell);
+  if(p<DISP.STRONG_AT) return p;                 // mid/low untouched
+  const n=cell.npmi!=null?cell.npmi:0;
+  const t=Math.max(0,Math.min(1,n/DISP.NPMI_FULL));
+  return DISP.HI_LOW+(DISP.HI_HIGH-DISP.HI_LOW)*t;
+}
+const cval=c=>c.posterior!=null?c.posterior:c.assoc;
+
+/* One-line correlation summary from the cell's own stats, localised by lang. */
+const DOT={en:["🔴","🟠","🟡","⚪","🔵","🔵"],zh:["🔴","🟠","🟡","⚪","🔵","🔵"],
+  es:["🔴","🟠","🟡","⚪","🔵","🔵"],ko:["🔴","🟠","🟡","⚪","🔵","🔵"]};
+function summaryText(cell,lang){
+  const L=T[lang]||T.en, p=dispVal(cell), nAB=cell.nAB||0, lift=cell.lift, pmi=cell.pmi, exp=cell.expected;
+  let k;
+  if(p>=.97)k=0;else if(p>=.90)k=1;else if(p>=.65)k=2;else if(p>=.45)k=3;else if(p>=.25)k=4;else k=5;
+  const parts=[`${DOT[lang][k]} ${L.tiers[k]}`];
+  if(nAB>0){
+    if(lang==="ko"){
+      parts.push(`${L.sumCo}${fmt(nAB)}${L.sumPapers}`);
+      if(exp!=null&&lift>0) parts.push(`${L.sumExp}${lift.toFixed(1)}${L.sumExpEnd} (exp ${exp.toFixed(1)})`);
+    }else{
+      parts.push(`${L.sumCo}${fmt(nAB)}${L.sumPapers}`);
+      if(exp!=null&&lift>0) parts.push(`${lift.toFixed(1)}${L.sumExp}${exp.toFixed(1)}${L.sumExpEnd}`);
+    }
+    if(pmi!=null) parts.push(`${L.sumPmi}${pmi.toFixed(2)}${L.sumBits}`);
+  }else{
+    parts.push(L.sumIndirect);
+  }
+  return parts.join(" · ");
+}
+
+const WORM_D="M0,54 C60,14 120,14 180,54 S300,94 360,54 S480,14 540,54 S660,94 720,54 S840,14 900,54 S1020,94 1080,54 S1200,14 1260,54";
+
+/* ───────── EntityField ───────── */
+function EntityField({type,live,items,onAdd,onRemove,onExpand}){
+  const[q,setQ]=useState("");
+  const[open,setOpen]=useState(false);
+  const[opts,setOpts]=useState([]);
+  const[expBusy,setExpBusy]=useState(false);
+  const tRef=useRef();
+  const full=items.length>=MAX_PER;
+  useEffect(()=>{
+    if(!q||q.length<2){setOpts([]);return}
+    clearTimeout(tRef.current);
+    tRef.current=setTimeout(async()=>{
+      if(live){try{const r=await apiAutocomplete(q,type);if(r.length){setOpts(r);setOpen(true);return}}catch(e){}}
+      const local=FALLBACK[type].filter(n=>n.toLowerCase().includes(q.toLowerCase())).map(n=>({id:`@${type}_${n}`,label:n}));
+      if(!local.length)local.push({id:`custom_${q}`,label:q});
+      setOpts(local);setOpen(true);
+    },200);
+  },[q,type,live]);
+  const add=o=>{if(full)return;if(items.some(i=>i.label.toLowerCase()===o.label.toLowerCase()))return;onAdd(o);setQ("");setOpts([]);setOpen(false);};
+  const canExpand=type==="gene"&&items.length>0&&!full&&live;
+  const doExpand=async()=>{setExpBusy(true);try{await onExpand()}finally{setExpBusy(false)}};
+  return(
+    <div className="field" data-cursor={type} style={{"--c":COLOR[type]}}>
+      <div className="fhead">
+        <span className="fdot"/>
+        <div className="ftitles"><span className="flabel">{TLABEL[type]}</span><span className="fsub">{TSUB[type]}</span></div>
+        <span className="fcount">{items.length}/{MAX_PER}</span>
+      </div>
+      <div className="chips">
+        {items.map((it,i)=>(
+          <span className="chip" key={i} title={it.id}>
+            <span className="cname">{it.label}</span>
+            <button className="cx" onClick={()=>onRemove(i)} aria-label="remove">×</button>
+          </span>
+        ))}
+        {items.length===0&&<span className="empty">— empty —</span>}
+      </div>
+      {canExpand&&<button className="expand" onClick={doExpand} disabled={expBusy}><NetIcon/>{expBusy?"expanding…":"expand module · STRING"}</button>}
+      {!full&&(
+        <div className="inpwrap" onBlur={()=>setTimeout(()=>setOpen(false),150)}>
+          <input className="inp" value={q} placeholder={items.length?"add another…":`search ${TSUB[type]}…`}
+            onChange={e=>setQ(e.target.value)} onFocus={()=>opts.length&&setOpen(true)}
+            onKeyDown={e=>{if(e.key==="Enter"&&opts.length)add(opts[0])}}/>
+          {open&&opts.length>0&&(
+            <ul className="ac">
+              {opts.map((o,i)=>(
+                <li key={i} onMouseDown={()=>add(o)}>
+                  <span className="acname">{o.label}</span>
+                  {o.desc?<span className="acdesc">{o.desc}</span>:null}
+                  <span className="acid">{o.id}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+function NetIcon(){return(<svg width="13" height="13" viewBox="0 0 24 24" fill="none"><circle cx="5" cy="6" r="2.4" fill="currentColor"/><circle cx="19" cy="7" r="2.4" fill="currentColor"/><circle cx="12" cy="18" r="2.4" fill="currentColor"/><path d="M6.5 7.5 10.5 16M17.5 8.5 13.5 16M7 6.2 17 7" stroke="currentColor" strokeWidth="1.3"/></svg>)}
+
+/* ───────── Heatmap (Bayesian posterior + grounding + key papers) ───────── */
+function Heatmap({hm}){
+  const[tip,setTip]=useState(null);
+  const[sel,setSel]=useState(null);      // {r,c,cell}
+  const[papers,setPapers]=useState(null);
+  const[pbusy,setPbusy]=useState(false);
+  const cellW=Math.max(51,Math.min(96,448/Math.max(hm.cols.length,1)));
+  const _flat=hm.cells.flat().map(dispVal);
+  const hmAvg=_flat.length?_flat.reduce((a,b)=>a+b,0)/_flat.length:0;
+  const hmMax=_flat.length?Math.max(..._flat):0;
+
+  const openCell=(cell,rLabel,cLabel)=>{
+    setSel({cell,r:rLabel,c:cLabel});setPapers(null);setPbusy(true);
+    apiEvidence(rLabel,cLabel,5).then(d=>setPapers(d.papers||[])).catch(()=>setPapers([])).finally(()=>setPbusy(false));
+  };
+  const hoverCell=(e,cell,rLabel,cLabel)=>{
+    const b=e.currentTarget.getBoundingClientRect();
+    setTip({cell,r:rLabel,c:cLabel,rect:{left:b.left,right:b.right,top:b.top,bottom:b.bottom,cx:(b.left+b.right)/2}});
+  };
+  return(
+    <div className="hmwrap" data-cursor="heat">
+      <div className="hmhead">
+        <span className="hmtitle">
+          <b style={{color:COLOR[hm.y_axis]}}>{cap(hm.y_axis)}</b>
+          <span className="hmx">×</span>
+          <b style={{color:COLOR[hm.x_axis]}}>{cap(hm.x_axis)}</b>
+        </span>
+        <span className="hmmean">{tr("avg")} {pct(hmAvg)} · {tr("max")} {pct(hmMax)} · <i>{tr("clickPapers")}</i></span>
+      </div>
+      <div className="hmgrid">
+        <table className="hm">
+          <thead><tr><th className="corner"></th>
+            {hm.cols.map((c,j)=><th key={j} className="colh" style={{color:COLOR[hm.x_axis]}}><span>{c}</span></th>)}
+          </tr></thead>
+          <tbody>
+            {hm.cells.map((row,i)=>(
+              <tr key={i}>
+                <th className="rowh" style={{color:COLOR[hm.y_axis]}}>{hm.rows[i]}</th>
+                {row.map((cell,j)=>{
+                  const v=dispVal(cell),active=sel&&sel.r===hm.rows[i]&&sel.c===hm.cols[j];
+                  return(
+                    <td key={j} className={"cell"+(active?" active":"")} style={{width:cellW,background:heat(v),color:heatText(v),"--gl":heatGlowF(v)}}
+                      onMouseEnter={e=>hoverCell(e,cell,hm.rows[i],hm.cols[j])}
+                      onMouseLeave={()=>setTip(null)}
+                      onClick={()=>openCell(cell,hm.rows[i],hm.cols[j])}>
+                      <span className="cnum">{Math.round(v*100)}</span>
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {tip&&<GroundTip {...tip}/>}
+      {sel&&<Evidence sel={sel} papers={papers} busy={pbusy} onClose={()=>setSel(null)} xcol={hm.x_axis} yrow={hm.y_axis}/>}
+    </div>
+  );
+}
+function GroundTip({cell,r,c,rect}){
+  const ref=useRef();
+  const [pos,setPos]=useState({top:rect.bottom+10,left:rect.left,ready:false});
+  useLayoutEffect(()=>{
+    const el=ref.current;if(!el)return;
+    const w=el.offsetWidth,h=el.offsetHeight,vw=window.innerWidth,vh=window.innerHeight,gap=10;
+    let top=rect.top-h-gap;                 // prefer just above the cell
+    if(top<8) top=rect.bottom+gap;          // otherwise just below
+    if(top+h>vh-8) top=Math.max(8,vh-8-h);
+    let left=rect.cx-w/2;                    // horizontally centred on the cell
+    left=Math.min(Math.max(left,8),vw-w-8);
+    setPos({top,left,ready:true});
+  },[rect.left,rect.top,rect.right,rect.bottom,rect.cx]);
+  const prior=cell.prior!=null?cell.prior:0.5, post=cval(cell), shown=dispVal(cell);
+  return(
+    <div ref={ref} className="tip" style={{position:"fixed",top:pos.top,left:pos.left,visibility:pos.ready?"visible":"hidden"}}>
+      <div className="tiphead">{r} <span>×</span> {c}</div>
+      <div className="tipko">{summaryText(cell,LANG)}</div>
+      <div className="tipchain">
+        <div className="tpp"><span>{tr("prior")}</span><b>{pctI(prior)}</b></div>
+        <div className="tarrow">⊗ LR {lrFmt(cell.lr)}</div>
+        <div className="tpp"><span>{tr("assoc")}</span><b className="tpost">{pct(shown)}</b></div>
+      </div>
+      <div className="tipbar"><span className="tp-prior" style={{left:`${prior*100}%`}}/><span className="tp-post" style={{left:`${shown*100}%`}}/></div>
+      <div className="tiprow"><span>{tr("comention")}</span><b>{fmt(cell.nAB)} / {cell.expected!=null?cell.expected.toFixed(1):"—"}</b></div>
+      <div className="tiprow"><span>{tr("pmiLift")}</span><b>{cell.pmi!=null?cell.pmi.toFixed(2):"—"} bits · {cell.lift!=null?cell.lift.toFixed(1):"—"}×</b></div>
+      {cell.sim>0&&<div className="tiprow"><span>{tr("semantic")}</span><b>{pct(cell.sim)}</b></div>}
+      <div className="tiphint">{tr("clickRead")}</div>
+    </div>
+  );
+}
+function Evidence({sel,papers,busy,onClose,xcol,yrow}){
+  const shown=dispVal(sel.cell);
+  return(
+    <div className="evbox">
+      <div className="evhead">
+        <div className="evtitle">
+          <span style={{color:COLOR[yrow]}}>{sel.r}</span><span className="evx">×</span><span style={{color:COLOR[xcol]}}>{sel.c}</span>
+          <span className="evpost">{tr("evAssoc")} {pct(shown)}</span>
+          <span className="evmeta">{fmt(sel.cell.nAB)} co-mentions · PMI {sel.cell.pmi!=null?sel.cell.pmi.toFixed(2):"—"} · lift {sel.cell.lift!=null?sel.cell.lift.toFixed(1):"—"}×</span>
+        </div>
+        <button className="evclose" onClick={onClose}>×</button>
+      </div>
+      <div className="evko">{summaryText(sel.cell,LANG)}</div>
+      {busy&&<div className="evload"><span className="spin"/>{tr("fetching")}</div>}
+      {!busy&&papers&&papers.length===0&&<div className="evempty">{tr("noPapers")}</div>}
+      {!busy&&papers&&papers.length>0&&(
+        <ol className="evlist">
+          {papers.map((p,i)=>(
+            <li key={i} className="evitem">
+              <div className="evi-top">
+                <a className="evi-title" href={p.url||"#"} target="_blank" rel="noopener noreferrer">{p.title||"(untitled)"}</a>
+                {p.cited>0&&<span className="evi-cite">{fmt(p.cited)} {tr("cites")}</span>}
+              </div>
+              <div className="evi-meta">{[p.authors,p.journal,p.year].filter(Boolean).join(" · ")}</div>
+              {p.abstract&&<div className="evi-abs">{p.abstract}</div>}
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
+  );
+}
+
+/* ───────── Rank list ───────── */
+function Mini({label,v}){return(<div className="arm"><div className="armbar"><span style={{width:`${v*100}%`}}/></div><div className="armlab">{label} · {Math.round(v*100)}%</div></div>)}
+function RankView({res}){
+  const max=res.rows.length?res.rows[0].combined:1;
+  return(
+    <div className="rankbox">
+      <div className="rankhead">Top <b style={{color:COLOR[res.target]}}>{cap(res.target)}</b> candidates bridging your inputs</div>
+      <div className="ranklist">
+        {res.rows.slice(0,12).map((r,i)=>(
+          <div className="rrow" key={i}>
+            <div className="rnum">{String(i+1).padStart(2,"0")}</div>
+            <div className="rmain">
+              <div className="rname">{r.label}
+                <span className={`tag ${r.badge}`}>{r.badge}</span>
+                {r.direction?<span className={`dir ${r.direction}`}>{r.direction==="up"?"▲ activates":r.direction==="down"?"▼ suppresses":"◆ mixed"}</span>:null}
+              </div>
+              <div className="rbar"><span style={{width:`${(r.combined/max)*100}%`,background:COLOR[res.target]}}/></div>
+            </div>
+            <div className="rmini">
+              <Mini label={cap(r.arm_a_axis)} v={r.assoc_a}/>
+              <Mini label={cap(r.arm_b_axis)} v={r.assoc_b}/>
+            </div>
+            <div className="rscore">{pct(r.combined)}</div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/* ───────── Methods ───────── */
+function Methods(){
+  const[o,setO]=useState(false);
+  return(
+    <div className="methods">
+      <button className="mtoggle" onClick={()=>setO(!o)}>{o?"– ":"+ "}method &amp; data sources</button>
+      {o&&<div className="mbody">
+        <p><b>Grounding.</b> Counts are pulled live at query time from <b>Europe PMC</b> (PubMed + PMC + preprints + patents) or <b>PubMed</b>, organism-scoped to <i>Mus musculus</i>. For a pair (A,B) we read n<sub>A</sub>, n<sub>B</sub> and the co-mention count n<sub>AB</sub> out of the corpus N.</p>
+        <p><b>PMI → likelihood ratio → posterior.</b> Expected co-mentions by chance are E = n<sub>A</sub>n<sub>B</sub>/N; the <b>lift</b> n<sub>AB</sub>/E equals 2<sup>PMI</sup>. The observed count is turned into a Poisson log-likelihood ratio of an association model vs independence, tempered by a co-mention reliability weight, and used to Bayes-update a prior into the <b>posterior P(associated)</b> shown in every cell. The PubMedBERT semantic prior, when on, raises the prior for related-but-under-cited pairs (Swanson ABC). Hover any cell for the full chain.</p>
+        <p><b>Reading results.</b> Two axes → ranked candidates for the third; three axes → the full matrix. A <span className="tag hypothesis" style={{fontSize:9}}>hypothesis</span> badge = both arms strong yet rarely co-mentioned. Curated CTD evidence adds a direction tag: <span className="dir up" style={{fontSize:9}}>▲ activates</span> / <span className="dir down" style={{fontSize:9}}>▼ suppresses</span>. Networks: MGI · CTD · STRING · Reactome.</p>
+      </div>}
+    </div>
+  );
+}
+
+/* ───────── App ───────── */
+function App(){
+  const[live,setLive]=useState(null);
+  const[health,setHealth]=useState(null);
+  const[fulltext,setFt]=useState(false);
+  const[source,setSource]=useState("europepmc");
+  const[ent,setEnt]=useState({gene:[],phenotype:[],molecule:[]});
+  const[result,setResult]=useState(null);
+  const[disc,setDisc]=useState(null);        // discover (novel-hypothesis) result
+  const[discBusy,setDiscBusy]=useState(false);
+  const[busy,setBusy]=useState(false);
+  const[err,setErr]=useState("");
+  const[lang,setLang]=useState("en");
+  const[spot,setSpot]=useState({});     // {gene:paper, phenotype:paper, molecule:paper}
+  LANG=lang;                            // expose to tooltip/panel helpers
+
+  useEffect(()=>{(async()=>{
+    try{await resolveBackend(true);const h=await apiGet("/api/health");setHealth(h);setLive(!h.demo_mode);if(h.grounding)setSource(h.grounding);}
+    catch(e){setLive(false);setHealth(null);}
+  })()},[]);
+
+  const filled=TYPES.filter(t=>ent[t].length>0);
+  const missing=TYPES.filter(t=>ent[t].length===0);
+  const nf=filled.length;
+  const mode=nf>=3?"matrix":nf===2?"bridge":"idle";
+
+  useEffect(()=>{
+    if(!live||nf<2)return;
+    const id=setTimeout(()=>{apiWarmup({gene:ent.gene,phenotype:ent.phenotype,molecule:ent.molecule,fulltext,source});},700);
+    return()=>clearTimeout(id);
+  },[ent,fulltext,live,nf,source]);
+
+  // Spotlight — the single most-cited paper for the first entity on each axis
+  useEffect(()=>{
+    if(!live){setSpot({});return}
+    let cancelled=false;
+    const pick={};TYPES.forEach(t=>{if(ent[t][0])pick[t]=ent[t][0].label;});
+    const keys=Object.keys(pick);
+    if(!keys.length){setSpot({});return}
+    const id=setTimeout(async()=>{
+      const next={};
+      await Promise.all(keys.map(async t=>{
+        try{const d=await apiEvidence(pick[t],pick[t],1);next[t]=(d.papers&&d.papers[0])||null;}
+        catch(e){next[t]=null;}
+      }));
+      if(!cancelled)setSpot(next);
+    },500);
+    return()=>{cancelled=true;clearTimeout(id);};
+  },[ent.gene[0]&&ent.gene[0].label,ent.phenotype[0]&&ent.phenotype[0].label,ent.molecule[0]&&ent.molecule[0].label,live]);
+
+  const addTo=(t,o)=>setEnt(p=>({...p,[t]:[...p[t],{id:o.id,label:o.label}]}));
+  const rmFrom=(t,i)=>setEnt(p=>({...p,[t]:p[t].filter((_,j)=>j!==i)}));
+  const expandModule=async(t)=>{
+    if(t!=="gene")return;const seed=ent.gene[ent.gene.length-1];if(!seed)return;
+    try{const nb=await apiExpand(seed.id,MAX_PER);
+      setEnt(p=>{const have=new Set(p.gene.map(g=>g.label.toLowerCase()));const add=[];
+        for(const n of nb){if(p.gene.length+add.length>=MAX_PER)break;if(!have.has(n.label.toLowerCase())){add.push({id:n.id,label:n.label});have.add(n.label.toLowerCase());}}
+        return{...p,gene:[...p.gene,...add]};});
+    }catch(e){}
+  };
+  const clearAll=()=>{setEnt({gene:[],phenotype:[],molecule:[]});setResult(null);setDisc(null);setErr("")};
+
+  async function analyze(){
+    if(mode==="idle")return;setBusy(true);setErr("");setResult(null);setDisc(null);
+    const payload={gene:ent.gene,phenotype:ent.phenotype,molecule:ent.molecule,fulltext,source};
+    try{
+      const matrix=await apiPost("/api/matrix",payload);
+      let rank=null;
+      if(mode==="bridge"){try{rank=await apiPost("/api/rank_multi",{...payload,target:missing[0]});}catch(e){}}
+      setResult({matrix,rank,target:missing[0]});
+    }catch(e){setErr("Can't reach the backend. Start the FastAPI server on :8000, then try again.");}
+    finally{setBusy(false)}
+  }
+  async function discover(){
+    if(nf<2)return;setDiscBusy(true);setErr("");setDisc(null);
+    try{
+      const d=await apiDiscover({gene:ent.gene,phenotype:ent.phenotype,molecule:ent.molecule,fulltext,source,top:3});
+      setDisc(d);
+    }catch(e){setErr("Can't reach the backend. Start the FastAPI server on :8000, then try again.");}
+    finally{setDiscBusy(false)}
+  }
+  const preset=ex=>{setEnt({
+    gene:ex.g.map(x=>({id:"@g_"+x,label:x})),
+    phenotype:ex.p.map(x=>({id:"@p_"+x,label:x})),
+    molecule:ex.m.map(x=>({id:"@m_"+x,label:x}))});setResult(null);setDisc(null);setErr("");};
+
+  const kb=health&&health.kb, semantic=health&&health.embeddings, semanticCfg=health&&health.embeddings_configured;
+
+  return(<>
+    <style>{CSS}</style>
+    <MousePet/>
+    <SideMice/>
+    <div className="grid-bg"/>
+    <div className="glow glow-a"/><div className="glow glow-b"/>
+
+    <div className="langbar">
+      {LANGS.map(([code,label])=>(
+        <button key={code} className={"langbtn"+(lang===code?" on":"")} onClick={()=>setLang(code)}>{label}</button>
+      ))}
+    </div>
+
+    <div className="root">
+
+      <header className="hero" data-cursor="hero">
+        <Hero3D/>
+        <svg className="worm" viewBox="0 0 1260 108" preserveAspectRatio="none" aria-hidden="true">
+          <defs><linearGradient id="wg" x1="0" x2="1" y1="0" y2="0">
+            <stop offset="0" stopColor="var(--gene)"/><stop offset="0.5" stopColor="var(--pheno)"/><stop offset="1" stopColor="var(--mol)"/>
+          </linearGradient></defs>
+          <path d={WORM_D} className="wtrack"/>
+          <path d={WORM_D} className="wlead"/>
+        </svg>
+        <div className="herotop">
+          <div className="wordmark">
+            <svg className="wm-mouse" viewBox="0 0 66 40" aria-hidden="true">
+              <defs>
+                <linearGradient id="wmSil" x1="0" y1="0" x2="1" y2="0">
+                  <stop offset="0%" stopColor="#7A3FF2"/><stop offset="55%" stopColor="#B52ECB"/><stop offset="100%" stopColor="#F0269C"/>
+                </linearGradient>
+              </defs>
+              <circle cx="36" cy="12" r="5.2" fill="url(#wmSil)"/>
+              <path d="M63.5,28 C61,21.5 54.5,18 48,17.5 C45,12.5 37.5,10 31,11.5 C21,13.8 11.5,19.5 10.5,26 C9.7,30.5 14,33.5 20.5,33.5 L56,33.5 C61.5,33.5 64.5,31 63.5,28 Z" fill="url(#wmSil)"/>
+              <path d="M11.5,29.5 C3.5,33 -0.5,26.5 3,21.5" fill="none" stroke="url(#wmSil)" strokeWidth="2.7" strokeLinecap="round"/>
+            </svg>
+            <span className="wm-c">Mouse</span><span className="wm-b">BERT</span><span className="wm-tag">taxon 10090</span>
+          </div>
+          <div className="status">
+            <span className={`pill ${live?"on":live===false?"off":"wait"}`}><span className="pdot"/>{live==null?"link…":live?"live":"offline"}</span>
+            <span className={`pill ${semantic?"semantic":"muted"}`} title={semanticCfg?"PubMedBERT prior active":"set EMBED_MODEL=1 to enable"}>PubMedBERT · {semantic?"on":"off"}</span>
+          </div>
+        </div>
+        <p className="tagline">{tr("tagline1")}<b>{tr("tagline2")}</b>{tr("tagline3")}<b>gene × phenotype × molecule</b>{tr("tagline4")}<i>Mus musculus</i>{tr("taglineTail")}</p>
+        <div className="kbstrip">
+          {kb?<><Stat n={kb.gene} l={tr("genes")}/><Stat n={kb.phenotype} l={tr("phenotypes")}/><Stat n={kb.molecule} l={tr("molecules")}/></>:<span className="kbnote">{live===false?tr("demoData"):tr("loadingKB")}</span>}
+          <div className="srcs">{["MGI","CTD","STRING","Reactome","EuropePMC"].map(s=><span key={s} className="src">{s}</span>)}</div>
+        </div>
+      </header>
+
+      <div className="controls">
+        <div className="ctitle">{tr("compose")}</div>
+        <div className="ctlset">
+          <div className="seg" title="literature grounding source">
+            <button className={source==="europepmc"?"on":""} onClick={()=>setSource("europepmc")}>Europe PMC</button>
+            <button className={source==="pubmed"?"on":""} onClick={()=>setSource("pubmed")}>PubMed</button>
+          </div>
+          <div className="seg">
+            <button className={!fulltext?"on":""} onClick={()=>setFt(false)}>{tr("abstracts")}</button>
+            <button className={fulltext?"on":""} onClick={()=>setFt(true)}>{tr("fulltext")}</button>
+          </div>
+        </div>
+      </div>
+
+      <section className="inputs">
+        {TYPES.map(t=><EntityField key={t} type={t} live={live} items={ent[t]} onAdd={o=>addTo(t,o)} onRemove={i=>rmFrom(t,i)} onExpand={()=>expandModule(t)}/>)}
+      </section>
+
+      <div className="modebar">
+        <div className="modetext">
+          {mode==="idle"&&<span>{tr("idle1")}<b>{tr("idle_two")}</b>{tr("idle2")}<b>{tr("idle_three")}</b>{tr("idle3")}</span>}
+          {mode==="bridge"&&<span>{tr("bridge1")}<b style={{color:COLOR[missing[0]]}}>{cap(missing[0])}</b>{tr("bridge2")}</span>}
+          {mode==="matrix"&&<span>{tr("matrix1")}<b>{ent.gene.length}×{ent.phenotype.length}×{ent.molecule.length}</b>{tr("matrix2")}</span>}
+        </div>
+        <div className="modebtns">
+          {(nf>0)&&<button className="ghost" onClick={clearAll}>{tr("clear")}</button>}
+          {nf>=2&&<button className="discover" data-cursor="run" disabled={discBusy||busy} onClick={discover} title={tr("discHint")}>{discBusy?tr("discovering"):<>✦ {tr("discover")}</>}</button>}
+          <button className="run" data-cursor="run" disabled={mode==="idle"||busy} onClick={analyze}>{busy?tr("computing"):mode==="matrix"?tr("runMatrix"):tr("run")}<span className="arrow">▸</span></button>
+        </div>
+      </div>
+
+      <Spotlight spot={spot} ent={ent}/>
+
+      {busy&&<div className="loading"><span className="spin"/>{tr("grounding1")}{ent.gene.length+ent.phenotype.length+ent.molecule.length}{tr("grounding2")}{source==="europepmc"?"Europe PMC":"PubMed"}{tr("grounding3")}</div>}
+      {err&&<div className="errbox">{err}</div>}
+
+      {discBusy&&<div className="loading"><span className="spin"/>{tr("discovering")}</div>}
+      {disc&&<HypothesisPanel disc={disc}/>}
+
+      {result&&result.matrix&&(
+        <section className="result">
+          <div className="cohrow">
+            <Dial v={result.matrix.coherence}/>
+            <div className="cohlab"><span className="cohk">{tr("coherence")}</span><span className="cohd">{tr("cohDesc1")}{result.matrix.grounding==="pubmed"?"PubMed":"Europe PMC"}{tr("cohDesc2")}{result.matrix.source==="live"?"live":"demo"}</span></div>
+          </div>
+          <div className="hmlist">{result.matrix.heatmaps.map((hm,i)=><Heatmap key={i} hm={hm}/>)}</div>
+          <div className="scalebar">
+            <span>{tr("scaleLo")}</span><div className="scalegrad"/><span>{tr("scaleHi")}</span>
+            <span className="scalecap">{tr("scaleCap")}</span>
+          </div>
+          {result.rank&&result.rank.rows&&result.rank.rows.length>0&&<RankView res={result.rank}/>}
+        </section>
+      )}
+
+      <div className="examples">
+        <span className="exlabel">{tr("presets")}</span>
+        <div className="exrow" data-cursor="preset">{EXAMPLES.map((ex,i)=><button key={i} className={ex.weak?"exweak":""} onClick={()=>preset(ex)}>{ex.t}</button>)}</div>
+      </div>
+
+      <Methods/>
+      <footer className="foot">MouseBERT · Bayesian enrichment grounded live in Europe PMC / PubMed · MGI · CTD · STRING · Reactome</footer>
+    </div>
+  </>);
+}
+function _logit(p){p=Math.min(Math.max(p,1e-4),1-1e-4);return Math.log(p/(1-p));}
+function buildCalcTxt(h,rank){
+  const c=h.calc||{}; const arms=c.arms||[];
+  const p1=(h.support_arms&&h.support_arms[0])||{}, p2=(h.support_arms&&h.support_arms[1])||{};
+  const k=h.kappa||0.62;
+  const l1=_logit(p1.p||0), l2=_logit(p2.p||0), lo=k*(l1+l2), P=1/(1+Math.exp(-lo));
+  const pc=v=>(v==null?"—":(Math.round(v*1000)/10)+"%");
+  const f=(v,d=4)=>(v==null?"—":Number(v).toFixed(d));
+  const L=[];
+  L.push("MouseBERT — Novel Hypothesis #"+rank+" — Bayesian derivation");
+  L.push("=".repeat(60));
+  L.push("Triad:  gene = "+(h.gene||"—")+"   ×   phenotype = "+(h.phenotype||"—")+"   ×   molecule = "+(h.molecule||"—"));
+  L.push("Proposed novel link:  "+h.novel_a+"  <->  "+h.novel_b+"     (bridge entity: "+(h.bridge||c.bridge||"—")+")");
+  L.push("FINAL POSTERIOR  P = "+pc(h.posterior));
+  L.push("");
+  L.push("STEP 1 — Per-arm literature grounding  (co-mention -> PMI -> likelihood ratio -> posterior)");
+  L.push("-".repeat(60));
+  L.push("For a pair (A,B) with single-mention counts nA, nB and co-mentions nAB in a corpus of N papers:");
+  L.push("    expected  E    = nA * nB / N");
+  L.push("    lift           = nAB / E            ( = 2^PMI )");
+  L.push("    PMI            = log2(lift)");
+  L.push("    nPMI           = PMI / -log2(nAB / N)      (normalized to [-1,1])");
+  L.push("    Poisson logLR  = nAB * ln(nAB / E) - (nAB - E)");
+  L.push("    posterior      = clamp( sigma( logit(prior) + kappa_arm * logLR ), 0.02, 0.98 ),  kappa_arm = 0.30");
+  L.push("");
+  L.push("Arms of this triad:");
+  arms.forEach(a=>{
+    L.push("  ["+a.role.toUpperCase()+"]  "+a.a+"  ~  "+a.b);
+    L.push("        nA="+a.nA+"  nB="+a.nB+"  nAB="+a.nAB+"  N="+a.N);
+    L.push("        E="+f(a.expected)+"   lift="+f(a.lift)+"   PMI="+f(a.pmi)+"   nPMI="+f(a.npmi)+"   logLR="+f(a.log_lr));
+    L.push("        => arm posterior = "+pc(a.posterior));
+  });
+  L.push("");
+  L.push("STEP 2 — Novel-link posterior via Bayesian log-odds pooling of the two SUPPORTING arms");
+  L.push("-".repeat(60));
+  L.push("The novel arm is the under-reported pair; its probability is inferred transitively");
+  L.push("from the two supporting arms (discounted because the support is indirect, through the bridge):");
+  L.push("    logit(P) = kappa_pool * [ logit(p1) + logit(p2) ] ,   kappa_pool = "+k);
+  L.push("    p1 = P( "+p1.a+" <-> "+p1.b+" ) = "+pc(p1.p)+"    -> logit(p1) = "+f(l1));
+  L.push("    p2 = P( "+p2.a+" <-> "+p2.b+" ) = "+pc(p2.p)+"    -> logit(p2) = "+f(l2));
+  L.push("    logit(P) = "+k+" * ( "+f(l1)+" + "+f(l2)+" ) = "+f(lo));
+  L.push("    P = sigma("+f(lo)+") = "+pc(P)+"   (clamped to [2%,98%]  =>  "+pc(h.posterior)+")");
+  L.push("");
+  L.push("STEP 3 — Ranking");
+  L.push("-".repeat(60));
+  L.push("    score = posterior  x  novelty_gap  x  support_weight");
+  L.push("    novelty_gap    = predicted(novel arm) - observed(novel arm) = "+f(h.predicted,3)+" - "+f(h.observed,3));
+  L.push("    support_weight = 1 - exp(-support/25),  support(total nAB across arms) = "+h.support);
+  L.push("    => rank score = "+f(h.score,5));
+  L.push("");
+  L.push("Interpretation: "+h.rationale);
+  L.push("");
+  L.push("Generated by MouseBERT · "+new Date().toISOString().slice(0,19).replace("T"," ")+" · grounding: "+(disc_src||"—"));
+  return L.join("\n");
+}
+let disc_src="";
+function downloadCalc(h,rank){
+  try{
+    const txt=buildCalcTxt(h,rank);
+    const blob=new Blob([txt],{type:"text/plain;charset=utf-8"});
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement("a");
+    a.href=url; a.download="MouseBERT_hypothesis_"+rank+"_calculation.txt";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),1500);
+  }catch(e){console.error("export failed",e);}
+}
+function HypothesisPanel({disc}){
+  const H=disc.hypotheses||[];
+  disc_src=disc.source||"";
+  const pct=v=>Math.round((v||0)*100)+"%";
+  return (
+    <section className="discwrap" data-cursor="run">
+      <div className="dischead">
+        <div className="dischead-l">
+          <span className="disckicker">✦ {tr("discTitle")}</span>
+          <span className="discsub">{tr("discSub")}</span>
+        </div>
+        {H.length>0&&<button className="disc-export" onClick={()=>downloadCalc(H[0],1)} title={tr("discExportHint")}>⬇ {tr("discExport")}</button>}
+      </div>
+      {H.length===0&&<div className="discempty">{tr("discEmpty")}</div>}
+      <div className="disclist">
+        {H.map((h,i)=>{
+          const sa=h.support_arms||[];
+          return (
+          <div key={i} className="disccard" style={{"--rk":i===0?"var(--pheno)":i===1?"var(--mol)":"var(--gene)"}}>
+            <div className="discrank">{i+1}</div>
+            <div className="discbody">
+              <div className="disctriad">
+                <span className="dchip" style={{"--c":COLOR.gene}}>{h.gene}</span><span className="dsep">×</span>
+                <span className="dchip" style={{"--c":COLOR.phenotype}}>{h.phenotype}</span><span className="dsep">×</span>
+                <span className="dchip" style={{"--c":COLOR.molecule}}>{h.molecule}</span>
+              </div>
+              <div className="discnovel">
+                <span className="dnbadge">{tr("discNovel")}</span>
+                <b>{h.novel_a}</b><span className="dlink">↔</span><b>{h.novel_b}</b>
+                <span className="dsupport">{tr("discSupport")} {h.support}</span>
+              </div>
+              <div className="discrat">{h.rationale}</div>
+            </div>
+            <div className="discpost" tabIndex={0}>
+              <div className="discpostval">{pct(h.posterior)}</div>
+              <div className="discpostlbl">{tr("discPost")}</div>
+              <div className="discformula">
+                <div className="dfhead">{tr("discFormula")}</div>
+                <code>logit(P) = κ·[ logit(p₁)+logit(p₂) ], κ={h.kappa}</code>
+                {sa[0]&&<code>p₁ = P({sa[0].a} ↔ {sa[0].b}) = {pct(sa[0].p)}</code>}
+                {sa[1]&&<code>p₂ = P({sa[1].a} ↔ {sa[1].b}) = {pct(sa[1].p)}</code>}
+                <code>P = σ(logit) = <b>{pct(h.posterior)}</b></code>
+                <div className="dffoot">{tr("discFormulaFoot")}</div>
+              </div>
+            </div>
+          </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+function Stat({n,l}){return(<div className="stat"><span className="statn">{fmt(n)}</span><span className="statl">{l}</span></div>)}
+function Dial({v}){
+  // 3D glossy orb gauge: conic progress ring + spherical shaded core + gloss highlight
+  const deg=Math.round(v*360);
+  const hi=v>.66?"#06C7E0":v>.4?"#08BCD4":"#F0269C";
+  const hi2=v>.66?"#F7A8CE":v>.4?"#A78BFA":"#F472B6";
+  return(
+    <div className="orb" style={{"--deg":deg+"deg","--c1":hi,"--c2":hi2}}>
+      <div className="orb-ring"/>
+      <div className="orb-core">
+        <span className="orb-num">{pctI(v)}</span>
+      </div>
+      <div className="orb-gloss"/>
+    </div>
+  );
+}
+
+/* ───────── Spotlight: one most-cited paper per axis (below Run) ───────── */
+function Spotlight({spot,ent}){
+  const any=TYPES.some(t=>ent[t] && ent[t][0]);
+  if(!any) return null;
+  return(
+    <div className="spotwrap" data-cursor="paper">
+      <div className="spotlabel">{tr("spotlight")}</div>
+      <div className="spotrow">
+        {TYPES.map(t=>{
+          const e=ent[t]&&ent[t][0]; if(!e) return null;
+          const p=spot[t];
+          return(
+            <div key={t} className="spotcard" style={{"--c":COLOR[t]}}>
+              <div className="spothead"><span className="spotdot"/><span className="spotaxis">{cap(t)}</span><span className="spotent">{e.label}</span></div>
+              {p===undefined&&<div className="spotload"><span className="spin"/></div>}
+              {p===null&&<div className="spotempty">—</div>}
+              {p&&<a className="spotpaper" href={p.url||"#"} target="_blank" rel="noopener noreferrer">
+                <div className="spottitle">{p.title||"(untitled)"}</div>
+                <div className="spotmeta">{[p.journal,p.year].filter(Boolean).join(" · ")}{p.cited>0?` · ${fmt(p.cited)} ${tr("cites")}`:""}</div>
+              </a>}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/* ───────── Hero3D: animated 3D mouse + AI/ML shapes behind title ───────── */
+function Hero3D(){
+  // Animated SVG mouse (styled after a real Mus musculus side profile) — no WebGL
+  // needed, so it renders and animates everywhere. Breathes, sways its tail, twitches
+  // ears/whiskers and blinks. Honours prefers-reduced-motion (see CSS).
+  return (
+    <div className="hero3d" aria-hidden="true">
+      <svg className="heromouse" viewBox="0 0 900 150" preserveAspectRatio="xMidYMid meet">
+        <defs>
+          <linearGradient id="furG" gradientUnits="userSpaceOnUse" x1="0" y1="38" x2="0" y2="140">
+            <stop offset="0" stopColor="#8c7a66"/><stop offset="0.42" stopColor="#a3907c"/>
+            <stop offset="0.72" stopColor="#c6b7a4"/><stop offset="1" stopColor="#e4d9cb"/>
+          </linearGradient>
+          <linearGradient id="tailG" gradientUnits="userSpaceOnUse" x1="700" y1="80" x2="820" y2="130">
+            <stop offset="0" stopColor="#caa2a6"/><stop offset="1" stopColor="#b3858b"/>
+          </linearGradient>
+          <radialGradient id="earIn" cx="45%" cy="38%" r="72%">
+            <stop offset="0" stopColor="#f1c4c8"/><stop offset="1" stopColor="#d6919a"/>
+          </radialGradient>
+        </defs>
+        <g className="hm">
+          <g className="hm-tail">
+            <path d="M700,82 C742,74 786,80 812,102 C826,114 824,124 816,120 C806,114 790,102 764,94 C740,86 716,86 698,90 Z" fill="url(#tailG)"/>
+          </g>
+          <ellipse cx="534" cy="46" rx="13" ry="16" fill="#82715f"/>
+          <path d="M636,122 C648,118 664,120 670,127 C673,131 666,133 656,133 C645,133 630,128 636,122 Z" fill="#e2b0b2"/>
+          <g className="hm-body">
+            <ellipse cx="624" cy="82" rx="58" ry="38" fill="url(#furG)"/>
+            <circle cx="666" cy="86" r="38" fill="url(#furG)"/>
+            <ellipse cx="612" cy="108" rx="44" ry="15" fill="#ece3d6" opacity="0.55"/>
+          </g>
+          <path d="M560,104 C558,116 558,124 560,128 C562,132 553,132 551,128 C549,120 549,110 552,102 Z" fill="url(#furG)"/>
+          <ellipse cx="556" cy="129" rx="8" ry="3.6" fill="#e8b6b8"/>
+          <ellipse cx="576" cy="131" rx="8" ry="3.6" fill="#e8b6b8"/>
+          <g className="hm-head">
+            <circle cx="548" cy="82" r="27" fill="url(#furG)"/>
+            <path d="M540,70 C520,70 506,80 500,93 C498,99 504,103 512,101 C525,97 537,87 545,78 Z" fill="url(#furG)"/>
+            <g className="hm-ear">
+              <ellipse cx="557" cy="44" rx="18" ry="21" fill="#9c8a76"/>
+              <ellipse cx="558" cy="45" rx="10" ry="12.5" fill="url(#earIn)"/>
+            </g>
+            <g className="hm-eye">
+              <circle cx="534" cy="80" r="6.4" fill="#17120f"/>
+              <circle cx="536" cy="77.2" r="2" fill="#ffffff" opacity="0.92"/>
+            </g>
+            <ellipse cx="501" cy="96" rx="5.6" ry="4.6" fill="#cf8f97"/>
+            <circle cx="499.5" cy="95" r="1.1" fill="#8f5560" opacity="0.7"/>
+            <g className="hm-whisk" stroke="#6b5f52" strokeWidth="0.8" opacity="0.5" fill="none" strokeLinecap="round">
+              <path d="M506,93 C470,84 452,80 436,80"/>
+              <path d="M506,96 C468,96 448,98 432,102"/>
+              <path d="M507,99 C474,106 456,114 442,122"/>
+              <path d="M508,91 C480,80 464,72 452,66"/>
+            </g>
+          </g>
+        </g>
+      </svg>
+    </div>
+  );
+}
+
+/* ───── faint mouse silhouettes drifting in the empty side margins ───── */
+function MouseSil(){
+  return (
+    <svg viewBox="0 0 46 34" aria-hidden="true">
+      <path d="M9,23 C2,25 2,15 8,14 C12,13 11,19 8,19" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"/>
+      <ellipse cx="20" cy="22" rx="12" ry="8.5" fill="currentColor"/>
+      <circle cx="32" cy="17" r="7.5" fill="currentColor"/>
+      <circle cx="29" cy="8.5" r="5" fill="currentColor"/>
+    </svg>
+  );
+}
+function SideMice(){
+  const mice=[
+    {side:"l",l:"3%",top:"13%",s:82,rot:-8,o:.06},
+    {side:"l",l:"5.5%",top:"45%",s:52,rot:7,o:.05},
+    {side:"l",l:"2%",top:"75%",s:98,rot:-5,o:.055},
+    {side:"r",r:"3%",top:"19%",s:74,rot:6,o:.06},
+    {side:"r",r:"5.5%",top:"53%",s:58,rot:-6,o:.05},
+    {side:"r",r:"2%",top:"80%",s:90,rot:4,o:.055},
+  ];
+  return (
+    <div className="sidemice" aria-hidden="true">
+      {mice.map((m,i)=>(
+        <span key={i} className="sidemouse" style={{left:m.l,right:m.r,top:m.top,width:m.s,opacity:m.o,
+          transform:`rotate(${m.rot}deg)${m.side==="r"?" scaleX(-1)":""}`}}><MouseSil/></span>
+      ))}
+    </div>
+  );
+}
+
+
+function MousePet(){
+  const ref=useRef(), sref=useRef(), fref=useRef([]);
+  useEffect(()=>{
+    if(window.matchMedia&&window.matchMedia("(pointer: coarse)").matches) return; // skip touch
+    const el=ref.current, cv=sref.current; if(!el||!cv) return;
+    const ctx=cv.getContext("2d");
+    let W=innerWidth,H=innerHeight,dpr=Math.min(devicePixelRatio||1,2);
+    const resize=()=>{W=innerWidth;H=innerHeight;cv.width=W*dpr;cv.height=H*dpr;cv.style.width=W+"px";cv.style.height=H+"px";ctx.setTransform(dpr,0,0,dpr,0,0);};
+    resize();
+    const OFF_X=38, OFF_Y=16;                       // ~1cm right + a touch below the pointer
+    // map every hover zone → one of 6 pet "characters"
+    const ZONE={gene:"gene",phenotype:"phenotype",molecule:"molecule",heat:"molecule",
+      preset:"preset",run:"run",paper:"gene",hero:"default",default:"default"};
+    const GLOW={gene:[122,63,242],phenotype:[240,38,156],molecule:[8,188,212],
+      preset:[6,199,224],run:[166,240,60],default:[130,110,230]};
+    let mx=innerWidth/2,my=innerHeight/2, x=mx,y=my, vx=0, dir=1, shown=false, t=0, raf=0, zone="default";
+    // auto-cycle through the pet "characters" so several versions alternate over time
+    const CYCLE=["gene","phenotype","molecule","run","preset","default"];
+    const INTER=new Set(["gene","phenotype","molecule","preset","run","heat"]);
+    let cyc=0, lastCyc=0;
+    const zoneAt=(px,py)=>{const tg=document.elementFromPoint(px,py),z=tg&&tg.closest&&tg.closest("[data-cursor]");const k=z?z.getAttribute("data-cursor"):"default";return ZONE[k]||"default";};
+    const parts=[];                                  // sparkle-trail particles
+    const F=[{x:mx,y:my,d:1},{x:mx,y:my,d:1},{x:mx,y:my,d:1}];   // baby-mouse train
+    el.style.opacity="1";                            // mascot is ALWAYS visible (parks when idle)
+    const tailEl=el.querySelector('.sil-tail');
+    const onMove=e=>{mx=e.clientX+OFF_X;my=e.clientY+OFF_Y;};
+    addEventListener("mousemove",onMove);addEventListener("resize",resize);
+    const frame=()=>{t+=1;
+      const nx=x+(mx-x)*0.085, ny=y+(my-y)*0.085;    // slower glide — tail-dragging feel
+      vx=nx-x; x=nx; y=ny;
+      if(vx>0.4)dir=1; else if(vx<-0.4)dir=-1;         // face the direction of travel
+      // reflect the hovered field/button; otherwise auto-cycle characters (~2.8s each)
+      const _tg=document.elementFromPoint(x-OFF_X,y-OFF_Y);
+      const _zel=_tg&&_tg.closest&&_tg.closest("[data-cursor]");
+      const _raw=_zel?_zel.getAttribute("data-cursor"):null;
+      let z;
+      if(_raw&&INTER.has(_raw)){z=ZONE[_raw]||"default"; lastCyc=t;}
+      else{if(t-lastCyc>168){cyc=(cyc+1)%CYCLE.length; lastCyc=t;} z=CYCLE[cyc];}
+      if(z!==zone){zone=z; el.dataset.zone=zone;}       // CSS swaps palette + emblem per zone
+      const bob=Math.sin(t*0.09)*1.1, lean=Math.max(-5,Math.min(5,vx*0.9));
+      const spd=Math.abs(vx), sq=Math.min(0.1, spd*0.016);          // 빠를수록 몸이 납작-길게
+      el.style.transform=`translate(${x-23}px,${y-18+bob}px) scaleX(${dir*(1+sq)}) scaleY(${1-sq}) rotate(${dir*lean*0.35}deg)`;
+      if(tailEl){                                                    // 꼬리: 속도만큼 뒤로 끌리고 가만히 있으면 살랑
+        const bend=-Math.min(8, spd*2.2), wig=Math.sin(t*0.11)*(1.8-Math.min(1.3,spd*0.3));
+        tailEl.setAttribute('d',`M11.5,29.5 C${(3.5+bend).toFixed(1)},${(33+wig).toFixed(1)} ${(-0.5+bend*1.3).toFixed(1)},${(26.5+wig*0.6).toFixed(1)} ${(3+bend*1.1).toFixed(1)},${(21.5+wig*0.3).toFixed(1)}`);
+      }
+      // 새끼 마우스 기차 — 각자 앞 녀석을 느리게 따라온다 (쭈르륵)
+      let px2=x-dir*30, py2=y+4;
+      for(let i=0;i<F.length;i++){const f=F[i], k=0.11-i*0.015;
+        f.x+=(px2-f.x)*k; f.y+=(py2-f.y)*k;
+        const dv=px2-f.x; if(dv>0.3)f.d=1; else if(dv<-0.3)f.d=-1;
+        const el2=fref.current&&fref.current[i];
+        if(el2){const bob2=Math.sin(t*0.09+i*1.4)*1.0;
+          el2.style.transform=`translate(${f.x-15}px,${f.y-9+bob2}px) scaleX(${f.d})`;}
+        px2=f.x-f.d*(22-i*4); py2=f.y;}
+      // emit a faint twinkle behind the mouse; each fades over ~1.5s
+      if(t%4===0){const c=GLOW[zone]||GLOW.default;
+        parts.push({x:x-dir*20+(Math.random()-.5)*7, y:y+7+(Math.random()-.5)*7, life:1, r:1.1+Math.random()*1.7, c});}
+      ctx.clearRect(0,0,W,H);
+      for(let i=parts.length-1;i>=0;i--){const p=parts[i]; p.life-=1/140;   // slower fade, subtler
+        if(p.life<=0){parts.splice(i,1);continue;}
+        const a=p.life*0.5, rr=p.r*(0.5+p.life*0.7);
+        ctx.globalAlpha=a*0.7; ctx.fillStyle=`rgb(${p.c[0]},${p.c[1]},${p.c[2]})`;
+        ctx.beginPath();ctx.arc(p.x,p.y,rr,0,7);ctx.fill();
+        ctx.globalAlpha=a*0.8;                          // little twinkle cross
+        ctx.fillRect(p.x-0.4,p.y-rr*1.7,0.8,rr*3.4); ctx.fillRect(p.x-rr*1.7,p.y-0.4,rr*3.4,0.8);
+      }
+      ctx.globalAlpha=1;
+      raf=requestAnimationFrame(frame);
+    };
+    raf=requestAnimationFrame(frame);
+    return()=>{cancelAnimationFrame(raf);removeEventListener("mousemove",onMove);removeEventListener("resize",resize);};
+  },[]);
+  // cute mouse (faces right; flipped in JS when running left) + a per-category emblem
+  return (
+    <>
+    <canvas ref={sref} className="pet-spark" aria-hidden="true"/>
+    {[0,1,2].map(i=>(
+      <div key={i} ref={e=>{if(e)fref.current[i]=e}} className="mousebaby" aria-hidden="true">
+        <svg viewBox="0 0 66 40" width={[30,24,19][i]} height={[18,14.5,11.5][i]} style={{opacity:[0.8,0.6,0.42][i]}}>
+          <circle cx="36" cy="12" r="5.2" fill="var(--pet-fur,#C9ADDC)"/>
+          <path d="M63.5,28 C61,21.5 54.5,18 48,17.5 C45,12.5 37.5,10 31,11.5 C21,13.8 11.5,19.5 10.5,26 C9.7,30.5 14,33.5 20.5,33.5 L56,33.5 C61.5,33.5 64.5,31 63.5,28 Z" fill="var(--pet-fur,#C9ADDC)"/>
+          <path d="M11.5,29.5 C3.5,33 -0.5,26.5 3,21.5" fill="none" stroke="var(--pet-fur,#C9ADDC)" strokeWidth="2.7" strokeLinecap="round"/>
+          <circle cx="50.5" cy="21.5" r="1.7" fill="#fff" opacity="0.85"/>
+        </svg>
+      </div>))}
+    <div ref={ref} className="mousepet" data-zone="default" aria-hidden="true">
+      <svg viewBox="0 0 66 40" width="44" height="27">
+        <circle className="sil-ear" cx="36" cy="12" r="5.2" fill="var(--pet-fur)"/>
+        <path className="sil-body" d="M63.5,28 C61,21.5 54.5,18 48,17.5 C45,12.5 37.5,10 31,11.5 C21,13.8 11.5,19.5 10.5,26 C9.7,30.5 14,33.5 20.5,33.5 L56,33.5 C61.5,33.5 64.5,31 63.5,28 Z" fill="var(--pet-fur)"/>
+        <path className="sil-tail" d="M11.5,29.5 C3.5,33 -0.5,26.5 3,21.5" fill="none" stroke="var(--pet-fur)" strokeWidth="2.7" strokeLinecap="round"/>
+        <circle cx="50.5" cy="21.5" r="1.7" fill="#fff" opacity="0.9"/>
+      </svg>
+    </div>
+    </>
+  );
+}
+
+const CSS=`
+.pet-spark{position:fixed;inset:0;z-index:9997;pointer-events:none}
+.mousebaby{position:fixed;left:0;top:0;z-index:9996;pointer-events:none}
+.mousepet{position:fixed;left:0;top:0;z-index:9998;pointer-events:none;opacity:0;transition:opacity .3s ease;
+  --pet-fur:#C6C4D6;--pet-skin:#B8A6EE;--pet-inner:#EEE7FF;--pet-blush:#C7B6EE;--pet-acc:#06C7E0;--pet-glow:#8FBFE8;
+  filter:drop-shadow(0 3px 5px rgba(42,32,40,.18)) drop-shadow(0 0 8px var(--pet-glow))}
+.mousepet svg *{transition:fill .25s ease,stroke .25s ease}
+/* 6 category "characters": palette + emblem swap by hovered zone */
+.mousepet[data-zone="gene"]{--pet-fur:#D8CCFA;--pet-skin:#9B6BF5;--pet-inner:#EEE7FF;--pet-acc:#7A3FF2;--pet-glow:#7A3FF2}
+.mousepet[data-zone="phenotype"]{--pet-fur:#F9C9E6;--pet-skin:#EC3FA8;--pet-inner:#FDE4F2;--pet-acc:#F0269C;--pet-glow:#F0269C}
+.mousepet[data-zone="molecule"]{--pet-fur:#BEEAF2;--pet-skin:#2FC7DE;--pet-inner:#E2F7FB;--pet-acc:#08BCD4;--pet-glow:#08BCD4}
+.mousepet[data-zone="run"]{--pet-fur:#E4F5B8;--pet-skin:#A6E63C;--pet-inner:#F2FBD8;--pet-acc:#7FB800;--pet-glow:#B6FF3C}
+.mousepet[data-zone="preset"]{--pet-fur:#BEEAF2;--pet-skin:#12C4DE;--pet-inner:#E2F7FB;--pet-acc:#06C7E0;--pet-glow:#06C7E0}
+.mousepet .emb{display:none}
+.mousepet[data-zone="gene"] .emb-gene,.mousepet[data-zone="phenotype"] .emb-phenotype,.mousepet[data-zone="molecule"] .emb-molecule,.mousepet[data-zone="run"] .emb-run,.mousepet[data-zone="preset"] .emb-preset{display:block}
+.mousepet .pet-emblem{animation:embFloat 1.6s ease-in-out infinite}
+@keyframes embFloat{0%,100%{transform:translate(31px,1px)}50%{transform:translate(31px,-2px)}}
+.mousepet .pet-tail{animation:petTail 1.1s ease-in-out infinite;transform-origin:12px 24px}
+@keyframes petTail{0%,100%{transform:rotate(0deg)}50%{transform:rotate(-13deg)}}
+.sidemice{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden}
+.sidemouse{position:absolute;display:block;color:#6B5D64}
+.sidemouse svg{width:100%;height:auto;display:block}
+@media(max-width:1280px){.sidemice{display:none}}
+.root{
+  --gene:#7A3FF2;--pheno:#F0269C;--mol:#08BCD4;
+  --cyan:#06C7E0;
+  --bg:#F3F2FC;--surface:#FFFFFF;--panel:#FBFAFF;
+  --line:#E7E2F5;--line2:#F1EDFB;
+  --ink:#1B1140;--muted:#6A5E85;--faint:#A79BC4;
+  position:relative;z-index:1;
+  font-family:'Inter',system-ui,sans-serif;color:var(--ink);
+  max-width:1120px;margin:0 auto;padding:0 clamp(16px,4vw,44px) 80px;
+  -webkit-font-smoothing:antialiased;
+}
+.grid-bg{position:fixed;inset:0;z-index:0;pointer-events:none;
+  background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);
+  background-size:44px 44px;opacity:.35;mask-image:radial-gradient(ellipse 80% 60% at 50% 0%,#000 20%,transparent 75%)}
+.glow{position:fixed;z-index:0;pointer-events:none;border-radius:50%;filter:blur(90px);opacity:.5}
+.glow-a{top:-150px;left:-90px;width:460px;height:460px;background:radial-gradient(circle,#F5A8E04D,transparent 66%)}
+.glow-b{top:-60px;right:-110px;width:420px;height:420px;background:radial-gradient(circle,#9EE6F54D,transparent 66%)}
+@keyframes draw{to{stroke-dashoffset:0}}
+@keyframes fadeup{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes flick{0%,100%{opacity:1}92%{opacity:1}94%{opacity:.6}96%{opacity:1}}
+
+/* language switcher — fixed top-right, topmost */
+.langbar{position:fixed;top:12px;right:14px;z-index:80;display:flex;gap:3px;background:rgba(255,255,255,.82);backdrop-filter:blur(8px);border:1px solid var(--line);border-radius:9px;padding:3px;box-shadow:0 4px 16px rgba(42,32,40,.08)}
+.langbtn{font-family:'IBM Plex Mono',monospace;font-size:11px;padding:5px 9px;border:none;background:transparent;color:var(--muted);cursor:pointer;border-radius:6px;transition:.12s}
+.langbtn:hover{color:var(--ink)}
+.langbtn.on{background:var(--ink);color:#fff}
+
+/* 3D animated hero background behind the wordmark */
+.hero3d{position:absolute;top:6px;left:-2%;width:104%;height:150px;z-index:0;pointer-events:none;opacity:1;mask-image:linear-gradient(90deg,transparent,#000 14%,#000 92%,transparent)}
+.hero3d svg,.hero3d canvas{width:100%!important;height:100%!important;display:block}
+/* ── animated SVG hero mouse ── */
+.heromouse g{transform-box:fill-box}
+@media(prefers-reduced-motion:no-preference){
+  .heromouse .hm{transform-origin:center;animation:hmBob 5s ease-in-out infinite}
+  .heromouse .hm-body{transform-origin:center;animation:hmBreath 3.4s ease-in-out infinite}
+  .heromouse .hm-tail{transform-origin:6% 45%;animation:hmTail 4.6s ease-in-out infinite}
+  .heromouse .hm-head{transform-origin:74% 62%;animation:hmSniff 3.4s ease-in-out infinite}
+  .heromouse .hm-ear{transform-origin:48% 92%;animation:hmEar 5.2s ease-in-out infinite}
+  .heromouse .hm-eye{transform-origin:center;animation:hmBlink 4.8s ease-in-out infinite}
+  .heromouse .hm-whisk{transform-origin:100% 50%;animation:hmWhisk 3s ease-in-out infinite}
+}
+@keyframes hmBob{0%,100%{transform:translateY(0)}50%{transform:translateY(-2px)}}
+@keyframes hmBreath{0%,100%{transform:scale(1,1)}50%{transform:scale(1.012,1.03)}}
+@keyframes hmTail{0%,100%{transform:rotate(0deg)}50%{transform:rotate(4.5deg)}}
+@keyframes hmSniff{0%,100%{transform:translate(0,0) rotate(0)}50%{transform:translate(-1px,.6px) rotate(-1.3deg)}}
+@keyframes hmEar{0%,86%,100%{transform:rotate(0)}92%{transform:rotate(-8deg)}}
+@keyframes hmBlink{0%,91%,100%{transform:scaleY(1)}95%{transform:scaleY(.1)}}
+@keyframes hmWhisk{0%,100%{transform:rotate(0)}50%{transform:rotate(2.2deg)}}
+
+/* spotlight strip — most-cited paper per axis, below Run */
+.spotwrap{margin:16px 0 4px;animation:fadeup .4s ease both}
+.spotlabel{font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--faint);text-transform:uppercase;letter-spacing:1px;margin-bottom:9px}
+.spotrow{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+@media(max-width:820px){.spotrow{grid-template-columns:1fr}}
+.spotcard{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 14px;position:relative;overflow:hidden;min-height:92px}
+.spotcard::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--c);box-shadow:0 0 10px var(--c)}
+.spothead{display:flex;align-items:center;gap:7px;margin-bottom:8px}
+.spotdot{width:8px;height:8px;border-radius:50%;background:var(--c);box-shadow:0 0 6px var(--c)}
+.spotaxis{font-family:'IBM Plex Mono',monospace;font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted)}
+.spotent{font-size:13px;font-weight:600;color:var(--c)}
+.spotpaper{display:block;text-decoration:none}
+.spottitle{font-size:12.5px;font-weight:600;color:var(--ink);line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.spotpaper:hover .spottitle{color:var(--c)}
+.spotmeta{font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--faint);margin-top:5px}
+.spotload{display:flex;align-items:center;justify-content:center;height:36px;opacity:.6}
+.spotempty{font-size:12px;color:var(--faint)}
+
+.hero{position:relative;padding:40px 0 22px;margin-bottom:8px;animation:fadeup .5s ease both}
+.worm{position:absolute;top:24px;left:-4%;width:108%;height:96px;pointer-events:none;z-index:0}
+.wtrack{fill:none;stroke:var(--line);stroke-width:1.5}
+.wlead{fill:none;stroke:url(#wg);stroke-width:2.6;stroke-linecap:round;stroke-dasharray:2600;stroke-dashoffset:2600;animation:draw 2.4s cubic-bezier(.4,0,.1,1) .2s forwards;filter:drop-shadow(0 0 6px #F7A8CE88)}
+.herotop{position:relative;z-index:1;display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap}
+.wordmark{font-family:'Chakra Petch',sans-serif;font-weight:700;font-size:clamp(30px,5vw,46px);letter-spacing:-.4px;line-height:.9;display:flex;align-items:baseline;gap:1px;position:relative}
+.wm-mouse{width:1.5em;height:.92em;margin-right:.24em;align-self:center;transform:translateY(-.02em);filter:drop-shadow(0 3px 7px rgba(122,63,242,.32))}
+.wm-c{color:var(--ink)}
+.wm-b{background:linear-gradient(115deg,var(--pheno) 8%,var(--mol) 52%,var(--gene));-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent;filter:drop-shadow(0 2px 10px rgba(122,63,242,.26))}
+.wm-tag{font-family:'IBM Plex Mono',monospace;font-size:10.5px;font-weight:500;color:var(--muted);margin-left:11px;transform:translateY(-15px);letter-spacing:.4px;background:var(--panel);padding:2px 8px;border-radius:100px;border:1px solid var(--line)}
+.status{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.pill{display:inline-flex;align-items:center;gap:6px;font-family:'IBM Plex Mono',monospace;font-size:11px;padding:5px 11px;border-radius:6px;border:1px solid var(--line);background:var(--surface);color:var(--muted)}
+.pill .pdot{width:6px;height:6px;border-radius:50%;background:currentColor;box-shadow:0 0 6px currentColor}
+.pill.on{color:var(--gene);border-color:#7FD3E4;background:#FCEBF3;box-shadow:0 0 0 1px #7FD3E433,0 0 14px #F7A8CE22}
+.pill.off{color:var(--pheno);border-color:#F3B6D3;background:#FDF0F7}
+.pill.wait{color:var(--faint)}
+.pill.semantic{color:var(--mol);border-color:#C6B8F5;background:#F3EFFE;box-shadow:0 0 14px #A78BFA22}
+.pill.muted{color:var(--faint)}
+.tagline{position:relative;z-index:1;margin:52px 0 0;font-size:15px;color:var(--muted);max-width:660px;line-height:1.5}
+.tagline b{color:var(--ink);font-weight:600}
+.kbstrip{position:relative;z-index:1;display:flex;align-items:center;gap:26px;flex-wrap:wrap;margin-top:20px;padding-top:18px;border-top:1px solid var(--line)}
+.stat{display:flex;flex-direction:column;line-height:1.05}
+.statn{font-family:'Chakra Petch',sans-serif;font-weight:700;font-size:22px;letter-spacing:-.5px}
+.statl{font-size:11px;color:var(--muted);margin-top:3px}
+.kbnote{font-size:12.5px;color:var(--muted);font-style:italic}
+.srcs{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}
+.src{font-family:'IBM Plex Mono',monospace;font-size:10.5px;color:var(--muted);border:1px solid var(--line);background:var(--panel);padding:3px 8px;border-radius:5px}
+
+.controls{display:flex;justify-content:space-between;align-items:center;gap:14px;margin:26px 0 12px;flex-wrap:wrap}
+.ctitle{font-family:'IBM Plex Mono',monospace;font-weight:600;font-size:13px;color:var(--muted);letter-spacing:1px;text-transform:uppercase}
+.ctlset{display:flex;gap:8px;flex-wrap:wrap}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--surface)}
+.seg button{font-size:12px;font-family:'IBM Plex Mono',monospace;padding:7px 13px;border:none;background:transparent;color:var(--muted);cursor:pointer;transition:.12s}
+.seg button.on{background:var(--ink);color:#fff;box-shadow:inset 0 0 0 1px #ffffff22}
+.seg button:not(.on):hover{color:var(--ink)}
+
+.inputs{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+@media(max-width:820px){.inputs{grid-template-columns:1fr}}
+.field{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px 16px 14px;position:relative;animation:fadeup .5s ease both;transition:box-shadow .2s,border-color .2s}
+.field::before{content:"";position:absolute;left:0;top:14px;bottom:14px;width:3px;border-radius:3px;background:var(--c);box-shadow:0 0 10px var(--c)}
+.field:focus-within{border-color:color-mix(in srgb,var(--c) 50%,var(--line));box-shadow:0 0 0 1px color-mix(in srgb,var(--c) 30%,transparent),0 0 22px color-mix(in srgb,var(--c) 14%,transparent)}
+.fhead{display:flex;align-items:center;gap:9px;margin-bottom:12px;padding-left:8px}
+.fdot{width:9px;height:9px;border-radius:50%;background:var(--c);box-shadow:0 0 0 4px color-mix(in srgb,var(--c) 12%,transparent),0 0 8px var(--c)}
+.ftitles{display:flex;flex-direction:column;line-height:1.1}
+.flabel{font-size:13.5px;font-weight:600}
+.fsub{font-size:10.5px;color:var(--faint);font-family:'IBM Plex Mono',monospace;margin-top:2px}
+.fcount{margin-left:auto;font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--faint)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;min-height:24px;margin-bottom:10px;padding-left:8px}
+.chip{display:inline-flex;align-items:center;gap:6px;background:color-mix(in srgb,var(--c) 9%,white);border:1px solid color-mix(in srgb,var(--c) 32%,white);border-radius:7px;padding:4px 6px 4px 10px;font-size:13px;font-weight:500;color:color-mix(in srgb,var(--c) 55%,black);animation:fadeup .25s ease both}
+.cx{background:none;border:none;color:color-mix(in srgb,var(--c) 55%,white);font-size:15px;cursor:pointer;padding:0;line-height:1}
+.cx:hover{color:var(--c)}
+.empty{font-size:11.5px;color:var(--faint);font-family:'IBM Plex Mono',monospace}
+.expand{width:100%;display:flex;align-items:center;justify-content:center;gap:7px;margin:0 0 10px;font-size:11.5px;font-family:'IBM Plex Mono',monospace;padding:8px;border-radius:8px;border:1px dashed color-mix(in srgb,var(--c) 45%,white);background:color-mix(in srgb,var(--c) 6%,white);color:var(--c);cursor:pointer;transition:.15s}
+.expand:hover:not(:disabled){background:color-mix(in srgb,var(--c) 13%,white);box-shadow:0 0 14px color-mix(in srgb,var(--c) 20%,transparent)}
+.expand:disabled{opacity:.55;cursor:wait}
+.inpwrap{position:relative;padding-left:8px}
+.inp{width:100%;background:var(--panel);border:1px solid var(--line2);border-radius:8px;outline:none;color:var(--ink);font-size:13.5px;font-family:inherit;padding:9px 11px}
+.inp:focus{border-color:color-mix(in srgb,var(--c) 50%,white);background:#fff;box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 12%,transparent)}
+.inp::placeholder{color:#9AA3B4}
+.ac{position:absolute;left:8px;right:0;top:100%;margin-top:6px;z-index:30;list-style:none;padding:5px;background:var(--surface);border:1px solid var(--line);border-radius:11px;box-shadow:0 18px 44px rgba(42,32,40,.16);max-height:260px;overflow:auto}
+.ac li{display:flex;align-items:center;gap:8px;padding:8px 9px;border-radius:7px;cursor:pointer}
+.ac li:hover{background:var(--panel)}
+.acname{font-size:13.5px;font-weight:500}.acdesc{font-size:10.5px;color:var(--muted);font-style:italic}
+.acid{margin-left:auto;font-family:'IBM Plex Mono',monospace;font-size:9.5px;color:var(--faint);white-space:nowrap}
+
+.modebar{display:flex;justify-content:space-between;align-items:center;gap:14px;margin:22px 0 4px;flex-wrap:wrap}
+.modetext{font-size:13.5px;color:var(--muted)}.modetext b{color:var(--ink)}
+.modebtns{display:flex;gap:9px;align-items:center}
+.ghost{font-size:13px;padding:11px 17px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--muted);cursor:pointer;font-family:inherit}
+.ghost:hover{border-color:var(--muted);color:var(--ink)}
+.run{display:inline-flex;align-items:center;gap:9px;font-family:'Chakra Petch',sans-serif;font-size:14px;font-weight:600;letter-spacing:.3px;padding:11px 22px;border-radius:10px;border:none;cursor:pointer;color:#fff;background:linear-gradient(100deg,var(--gene),var(--mol));box-shadow:0 3px 16px rgba(122,63,242,.30),0 0 26px rgba(6,199,224,.22)}
+.run .arrow{transition:transform .2s}
+.run:hover:not(:disabled) .arrow{transform:translateX(3px)}
+.run:disabled{opacity:.4;cursor:not-allowed;background:#D8CFC6;box-shadow:none}
+/* ── Discover button + novel-hypothesis panel ── */
+.discover{display:inline-flex;align-items:center;gap:7px;font-family:'Chakra Petch',sans-serif;font-size:14px;font-weight:600;letter-spacing:.3px;padding:11px 18px;border-radius:10px;cursor:pointer;color:var(--mol);background:linear-gradient(100deg,#FBF0FA,#FCEFF6);border:1px solid color-mix(in srgb,var(--mol) 32%,var(--line));box-shadow:0 2px 12px rgba(178,107,214,.16);transition:.16s}
+.discover:hover:not(:disabled){box-shadow:0 3px 18px rgba(178,107,214,.3);transform:translateY(-1px);border-color:var(--mol)}
+.discover:disabled{opacity:.45;cursor:not-allowed;box-shadow:none}
+.discwrap{margin:22px 0 6px;animation:fadeup .4s ease both}
+.dischead{display:flex;flex-direction:row;align-items:flex-end;justify-content:space-between;gap:14px;margin-bottom:12px;flex-wrap:wrap}
+.dischead-l{display:flex;flex-direction:column;gap:3px;min-width:0}
+.disc-export{flex:none;font-family:'IBM Plex Mono',monospace;font-size:11px;font-weight:600;letter-spacing:.2px;color:var(--gene);background:color-mix(in srgb,var(--gene) 9%,var(--surface));border:1px solid color-mix(in srgb,var(--gene) 32%,var(--line));padding:8px 13px;border-radius:9px;cursor:pointer;transition:.15s;white-space:nowrap}
+.disc-export:hover{background:color-mix(in srgb,var(--gene) 16%,var(--surface));box-shadow:0 2px 12px color-mix(in srgb,var(--gene) 26%,transparent);transform:translateY(-1px)}
+.disckicker{font-family:'Chakra Petch',sans-serif;font-weight:700;font-size:16px;letter-spacing:.2px;background:linear-gradient(115deg,var(--pheno),var(--mol) 55%,var(--gene));-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent}
+.discsub{font-size:12px;color:var(--muted);max-width:640px;line-height:1.5}
+.discempty{font-size:13px;color:var(--faint);padding:14px;border:1px dashed var(--line);border-radius:12px}
+.disclist{display:flex;flex-direction:column;gap:11px}
+.disccard{position:relative;display:flex;gap:14px;align-items:flex-start;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:15px 16px 14px;overflow:hidden;box-shadow:0 2px 12px rgba(42,32,40,.05)}
+.disccard::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--rk);box-shadow:0 0 12px var(--rk)}
+.discpost{position:relative;flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;align-self:center;min-width:78px;padding:9px 9px;border-radius:12px;cursor:help;background:color-mix(in srgb,var(--rk) 12%,var(--surface));border:1px solid color-mix(in srgb,var(--rk) 34%,var(--line));box-shadow:0 0 0 0 color-mix(in srgb,var(--rk) 40%,transparent);transition:box-shadow .18s,transform .18s}
+.discpost:hover,.discpost:focus-within{box-shadow:0 4px 18px color-mix(in srgb,var(--rk) 34%,transparent);transform:translateY(-1px);outline:none}
+.discformula{position:absolute;top:calc(100% + 9px);right:0;z-index:40;width:288px;max-width:78vw;display:none;flex-direction:column;gap:5px;padding:12px 13px;border-radius:12px;background:var(--surface);border:1px solid color-mix(in srgb,var(--rk) 34%,var(--line));box-shadow:0 14px 40px rgba(20,16,40,.16);text-align:left}
+.discpost:hover .discformula,.discpost:focus-within .discformula{display:flex;animation:fadeup .18s ease both}
+.discformula::before{content:"";position:absolute;top:-6px;right:24px;width:11px;height:11px;background:var(--surface);border-left:1px solid color-mix(in srgb,var(--rk) 34%,var(--line));border-top:1px solid color-mix(in srgb,var(--rk) 34%,var(--line));transform:rotate(45deg)}
+.discformula .dfhead{font-family:'Chakra Petch',sans-serif;font-weight:700;font-size:12px;color:var(--ink)}
+.discformula code{font-family:'IBM Plex Mono',monospace;font-size:11px;line-height:1.5;color:var(--muted);white-space:normal;word-break:break-word}
+.discformula code b{color:var(--rk)}
+.discformula .dffoot{font-size:10px;color:var(--faint);line-height:1.45;margin-top:2px}
+.dsupport{font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--muted);background:var(--panel);border:1px solid var(--line);padding:2px 8px;border-radius:100px}
+.discpostval{font-family:'Chakra Petch',sans-serif;font-weight:700;font-size:23px;line-height:1;color:var(--rk)}
+.discpostlbl{font-family:'IBM Plex Mono',monospace;font-size:8.5px;letter-spacing:.5px;text-transform:uppercase;color:var(--muted)}
+.discrank{flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-family:'Chakra Petch',sans-serif;font-weight:700;font-size:15px;color:#fff;background:var(--rk);box-shadow:0 2px 10px color-mix(in srgb,var(--rk) 45%,transparent)}
+.discbody{flex:1;min-width:0}
+.disctriad{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:9px}
+.dchip{font-size:13px;font-weight:600;color:var(--c);background:color-mix(in srgb,var(--c) 12%,var(--surface));border:1px solid color-mix(in srgb,var(--c) 30%,var(--line));padding:3px 10px;border-radius:100px}
+.dsep{color:var(--faint);font-size:12px}
+.discnovel{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--ink);margin-bottom:8px}
+.discnovel b{color:var(--ink)}
+.dnbadge{font-family:'IBM Plex Mono',monospace;font-size:9px;text-transform:uppercase;letter-spacing:.6px;font-weight:600;color:var(--mol);background:#F3EFFE;border:1px solid color-mix(in srgb,var(--mol) 26%,var(--line));padding:2px 7px;border-radius:100px}
+.dlink{color:var(--pheno);font-weight:700;margin:0 2px}
+.dpred{font-family:'IBM Plex Mono',monospace;font-size:11px;color:#fff;background:linear-gradient(100deg,var(--pheno),var(--mol));padding:2px 8px;border-radius:100px}
+.dobs{font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--muted);background:var(--panel);border:1px solid var(--line);padding:2px 8px;border-radius:100px}
+.discrat{font-size:12.5px;color:var(--muted);line-height:1.55;margin-bottom:8px}
+.discmeta{display:flex;gap:16px;font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--faint)}
+.discmeta b{color:var(--ink)}
+@media(max-width:640px){.disccard{flex-direction:column;gap:9px}}
+.loading{display:flex;align-items:center;gap:10px;margin-top:18px;font-size:13px;color:var(--muted);background:var(--surface);border:1px solid var(--line);border-radius:11px;padding:13px 15px}
+.spin{width:14px;height:14px;border:2px solid var(--line);border-top-color:var(--cyan);border-radius:50%;animation:spin .7s linear infinite}
+.errbox{margin-top:18px;font-size:13px;color:#BE185D;background:#FDF0F7;border:1px solid #F3B6D3;border-radius:11px;padding:13px 15px}
+
+.result{margin-top:24px;animation:fadeup .5s ease both}
+.cohrow{display:flex;align-items:center;gap:16px;margin-bottom:20px}
+.orb{position:relative;width:82px;height:82px;flex-shrink:0;transform-style:preserve-3d;animation:orbfloat 5s ease-in-out infinite}
+@keyframes orbfloat{0%,100%{transform:translateY(0) rotateX(8deg) rotateZ(-2deg)}50%{transform:translateY(-4px) rotateX(12deg) rotateZ(2deg)}}
+.orb-ring{position:absolute;inset:0;border-radius:50%;
+  background:conic-gradient(from -90deg,var(--c2) 0deg,var(--c1) var(--deg),rgba(150,160,180,.18) var(--deg),rgba(150,160,180,.12) 360deg);
+  -webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 12px),#000 calc(100% - 11px));
+  mask:radial-gradient(farthest-side,transparent calc(100% - 12px),#000 calc(100% - 11px));
+  filter:drop-shadow(0 3px 6px rgba(42,32,40,.28)) drop-shadow(0 0 10px var(--c1));
+  transition:background .9s cubic-bezier(.2,.8,.2,1)}
+.orb-core{position:absolute;inset:13px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  background:radial-gradient(circle at 34% 28%,#ffffff 0%,#eef2f8 24%,#cdd6e4 62%,#aab6c9 100%);
+  box-shadow:inset 0 -6px 12px rgba(42,32,40,.22),inset 0 5px 10px rgba(255,255,255,.9),0 4px 10px rgba(42,32,40,.18)}
+.orb-num{font-family:'Chakra Petch',sans-serif;font-weight:700;font-size:19px;color:var(--c1);
+  text-shadow:0 1px 0 #fff,0 0 8px color-mix(in srgb,var(--c1) 45%,transparent)}
+.orb-gloss{position:absolute;left:20%;top:12%;width:44%;height:30%;border-radius:50%;pointer-events:none;
+  background:radial-gradient(ellipse at center,rgba(255,255,255,.9),rgba(255,255,255,0) 70%);filter:blur(1px)}
+.cohlab{display:flex;flex-direction:column}
+.cohk{font-family:'Chakra Petch',sans-serif;font-weight:600;font-size:16px}
+.cohd{font-size:11.5px;color:var(--muted);margin-top:3px}
+.hmlist{display:flex;flex-direction:column;gap:20px}
+.hmwrap{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:17px 19px}
+.hmhead{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:13px;flex-wrap:wrap;gap:8px}
+.hmtitle{font-family:'Chakra Petch',sans-serif;font-size:15px;font-weight:600}
+.hmx{color:var(--faint);margin:0 8px;font-weight:400}
+.hmmean{font-size:11.5px;font-family:'IBM Plex Mono',monospace;color:var(--muted)}
+.hmgrid{overflow-x:auto;overflow-y:visible;padding-bottom:2px}
+.hm{border-collapse:separate;border-spacing:4px}
+.hm .corner{background:transparent}
+.hm .colh{font-size:11px;font-weight:600;vertical-align:bottom;padding:0 2px 7px;text-align:center;max-width:118px}
+.hm .colh span{display:inline-block;line-height:1.15}
+.hm .rowh{font-size:12px;font-weight:600;text-align:right;padding-right:11px;white-space:nowrap}
+.hm .cell{height:53px;text-align:center;cursor:pointer;position:relative;transition:transform .12s,filter .12s;
+  clip-path:polygon(9px 0,calc(100% - 9px) 0,100% 9px,100% calc(100% - 9px),calc(100% - 9px) 100%,9px 100%,0 calc(100% - 9px),0 9px);
+  filter:var(--gl,none)}
+.hm .cell .cnum{font-family:'Chakra Petch',sans-serif;font-size:15px;font-weight:700;letter-spacing:.3px}
+.hm .cell:hover{transform:scale(1.07);filter:var(--gl,none) brightness(1.05) saturate(1.08);z-index:2}
+.hm .cell.active{box-shadow:inset 0 0 0 2.5px #2A2028;z-index:2}
+.tip{position:fixed;z-index:60;background:#2A2028;color:#E6ECF5;border:1px solid #2A3350;border-radius:12px;padding:12px 13px;font-size:11.5px;min-width:230px;box-shadow:0 16px 44px rgba(0,0,0,.45),0 0 0 1px rgba(34,211,238,.12);pointer-events:none}
+.tiphead{font-weight:600;margin-bottom:9px;font-size:12px;color:#fff}.tiphead span{color:#5A6478;margin:0 4px}
+.tipko{font-size:11px;line-height:1.5;color:#B9C3D6;background:#131A2E;border:1px solid #2A3350;border-radius:8px;padding:7px 9px;margin-bottom:9px}
+.tipchain{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.tpp{display:flex;flex-direction:column;line-height:1.2}.tpp span{font-size:9px;color:#8A93A6;text-transform:uppercase;letter-spacing:.5px}
+.tpp b{font-family:'IBM Plex Mono',monospace;font-size:14px}
+.tpost{color:#F7A8CE;text-shadow:0 0 10px #F7A8CE66}
+.tarrow{font-family:'IBM Plex Mono',monospace;font-size:9.5px;color:#A78BFA;text-align:center;white-space:nowrap}
+.tipbar{position:relative;height:4px;background:linear-gradient(90deg,#F0269C,#334,#06C7E0);border-radius:3px;margin:2px 0 9px}
+.tipbar span{position:absolute;top:50%;width:2px;height:11px;transform:translate(-50%,-50%)}
+.tp-prior{background:#8A93A6}.tp-post{background:#F7A8CE;box-shadow:0 0 6px #F7A8CE}
+.tiprow{display:flex;justify-content:space-between;gap:16px;padding:2px 0;color:#9AA3B4}
+.tiprow b{color:#E6ECF5;font-family:'IBM Plex Mono',monospace}
+.tiphint{margin-top:8px;padding-top:7px;border-top:1px solid #2A3350;font-size:10px;color:#F7A8CE;text-align:right;letter-spacing:.3px}
+.evbox{margin-top:14px;background:linear-gradient(180deg,#FBFDFF,#F3F7FB);border:1px solid var(--line);border-radius:12px;padding:14px 16px;animation:fadeup .3s ease both;box-shadow:0 0 0 1px rgba(34,211,238,.08),0 8px 26px rgba(42,32,40,.06)}
+.evhead{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:10px}
+.evtitle{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-family:'Chakra Petch',sans-serif;font-size:15px;font-weight:600}
+.evx{color:var(--faint);font-weight:400}
+.evpost{font-family:'IBM Plex Mono',monospace;font-size:11px;font-weight:500;color:var(--gene);background:#FCEBF3;border:1px solid #A5E4F0;padding:2px 8px;border-radius:100px;box-shadow:0 0 10px rgba(236,90,160,.15)}
+.evmeta{font-family:'IBM Plex Mono',monospace;font-size:10.5px;color:var(--muted);font-weight:400;width:100%;margin-top:-2px}
+.evko{font-size:12.5px;line-height:1.6;color:var(--ink);background:linear-gradient(90deg,#EFF4FF,#FDEEF1);border:1px solid var(--line);border-radius:9px;padding:9px 12px;margin-bottom:12px}
+.evclose{flex-shrink:0;background:none;border:1px solid var(--line);border-radius:7px;width:26px;height:26px;color:var(--muted);font-size:16px;cursor:pointer;line-height:1}
+.evclose:hover{border-color:var(--pheno);color:var(--pheno)}
+.evload{display:flex;align-items:center;gap:9px;font-size:12.5px;color:var(--muted);padding:8px 0}
+.evempty{font-size:12.5px;color:var(--muted);line-height:1.6;padding:6px 0}
+.evlist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:12px;counter-reset:ev}
+.evitem{counter-increment:ev;position:relative;padding-left:26px}
+.evitem::before{content:counter(ev);position:absolute;left:0;top:1px;font-family:'IBM Plex Mono',monospace;font-size:11px;color:#fff;background:linear-gradient(135deg,var(--gene),var(--mol));width:18px;height:18px;border-radius:5px;display:flex;align-items:center;justify-content:center;box-shadow:0 0 8px rgba(236,90,160,.3)}
+.evi-top{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.evi-title{font-size:13.5px;font-weight:600;color:var(--ink);text-decoration:none;line-height:1.35}
+.evi-title:hover{color:var(--gene);text-decoration:underline}
+.evi-cite{flex-shrink:0;font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--mol);white-space:nowrap}
+.evi-meta{font-family:'IBM Plex Mono',monospace;font-size:10.5px;color:var(--faint);margin:3px 0 5px}
+.evi-abs{font-size:12.5px;line-height:1.6;color:var(--muted)}
+.scalebar{display:flex;align-items:center;gap:8px;margin:16px 0 4px;font-size:11px;color:var(--muted);font-family:'IBM Plex Mono',monospace}
+.scalegrad{width:200px;height:9px;border-radius:5px;background:linear-gradient(90deg,rgb(49,54,149),rgb(69,117,180),rgb(171,217,233),rgb(255,255,191),rgb(253,174,97),rgb(239,59,44),rgb(176,26,31))}
+.scalecap{margin-left:8px;font-family:'Inter';font-style:italic;color:var(--faint)}
+
+.rankbox{margin-top:26px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:19px}
+.rankhead{font-size:14px;color:var(--muted);margin-bottom:15px}.rankhead b{color:var(--ink)}
+.ranklist{display:flex;flex-direction:column;gap:8px}
+.rrow{display:grid;grid-template-columns:30px 1fr 210px 58px;gap:15px;align-items:center;background:var(--panel);border:1px solid var(--line2);border-radius:11px;padding:11px 15px;transition:border-color .15s,box-shadow .15s}
+.rrow:hover{border-color:color-mix(in srgb,var(--cyan) 40%,var(--line));box-shadow:0 0 16px rgba(236,90,160,.1)}
+@media(max-width:820px){.rrow{grid-template-columns:24px 1fr 58px}.rmini{display:none}}
+.rnum{font-family:'IBM Plex Mono',monospace;font-size:13px;color:var(--faint);text-align:center}
+.rname{font-size:14px;font-weight:600;display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap}
+.tag{font-family:'IBM Plex Mono',monospace;font-size:9px;text-transform:uppercase;letter-spacing:.5px;padding:2px 7px;border-radius:100px;font-weight:600}
+.tag.established{background:#FCEBF3;color:var(--gene)}.tag.hypothesis{background:#F3EFFE;color:var(--mol)}.tag.indirect{background:#EEF1F5;color:var(--muted)}
+.dir{font-size:9.5px;font-weight:600;padding:2px 8px;border-radius:100px}
+.dir.up{background:#FDE7F1;color:#F0269C}.dir.down{background:#E6F6FB;color:#7A3FF2}.dir.mixed{background:#F1EBFD;color:var(--mol)}
+.rbar{height:7px;background:#E1E6EF;border-radius:5px;overflow:hidden}
+.rbar span{display:block;height:100%;border-radius:5px;transition:width .8s cubic-bezier(.2,.8,.2,1);box-shadow:0 0 8px currentColor}
+.rmini{display:flex;flex-direction:column;gap:6px}
+.arm .armbar{height:5px;background:#E1E6EF;border-radius:4px;overflow:hidden}
+.arm .armbar span{display:block;height:100%;background:var(--faint)}
+.armlab{font-size:10px;color:var(--muted);font-family:'IBM Plex Mono',monospace;margin-top:2px}
+.rscore{font-family:'Chakra Petch',sans-serif;font-size:17px;font-weight:700;text-align:right}
+
+.examples{margin-top:28px}
+.exlabel{font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--faint);text-transform:uppercase;letter-spacing:1px}
+.exrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:11px}
+.exrow button{font-size:12px;font-family:'IBM Plex Mono',monospace;padding:7px 12px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer;transition:.15s}
+.exrow button:hover{border-color:var(--cyan);color:var(--gene);background:#FCEBF3;box-shadow:0 0 14px rgba(236,90,160,.15)}
+.exrow button.exweak{border-style:dashed;color:var(--muted);border-color:#D8CFC6}
+.exrow button.exweak:hover{border-color:#9C7FB0;color:#9C7FB0;background:#EEF3FF;box-shadow:0 0 14px rgba(156,127,176,.14)}
+.methods{margin-top:28px;border-top:1px solid var(--line);padding-top:16px}
+.mtoggle{background:none;border:none;color:var(--muted);font-size:13px;font-family:'IBM Plex Mono',monospace;cursor:pointer;padding:2px 0}
+.mbody{margin-top:10px;font-size:13px;line-height:1.75;color:var(--muted);max-width:780px}
+.mbody b{color:var(--ink)}.mbody p{margin:0 0 11px}
+.foot{margin-top:34px;padding-top:16px;border-top:1px solid var(--line);font-size:11.5px;color:var(--faint);font-family:'IBM Plex Mono',monospace}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.wlead{stroke-dashoffset:0}}
+`;
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App/>);
+</script>
+
+
+
+<!-- ══════════ MouseBERT Vault Shell — 탭 네비 + Axes/Molecules/Validation/Methods 뷰 ══════════
+     기존 React 앱(#root)은 Triangulate 탭. 나머지는 독립 vanilla 뷰 — React 와 충돌 없음. 2026-11-06 -->
+<style>
+:root{--nav-h:58px}
+/* 셸 전역 토큰 — React .root 스코프 변수의 미러 (셸은 .root 밖에 있음) */
+:root{--gene:#7A3FF2;--pheno:#F0269C;--mol:#08BCD4;--cyan:#06C7E0;
+  --bg:#F3F2FC;--surface:#FFFFFF;--panel:#FBFAFF;--line:#E7E2F5;--line2:#F1EDFB;
+  --ink:#1B1140;--muted:#6A5E85;--faint:#A79BC4}
+#mbnav,.mbview,#mbdrawer{font-family:'Inter',system-ui,sans-serif;color:var(--ink)}
+#mbnav{position:fixed;top:0;left:0;right:0;height:var(--nav-h);z-index:900;display:flex;align-items:center;gap:6px;
+  padding:0 clamp(12px,3vw,34px);backdrop-filter:blur(14px) saturate(1.3);-webkit-backdrop-filter:blur(14px) saturate(1.3);
+  background:color-mix(in srgb, var(--bg) 72%, transparent);border-bottom:1px solid rgba(122,63,242,.12)}
+#mbnav .brand{display:flex;align-items:center;gap:9px;margin-right:clamp(8px,2.5vw,28px);cursor:pointer;user-select:none}
+#mbnav .brand b{font-family:'Chakra Petch',sans-serif;font-size:1.06rem;letter-spacing:-.3px;color:var(--gene)}
+@supports ((-webkit-background-clip:text)){#mbnav .brand b{
+  background:linear-gradient(92deg,var(--gene),var(--pheno) 55%,var(--mol));
+  -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}}
+#mbnav .brand small{font-size:.6rem;letter-spacing:.14em;opacity:.45;font-weight:600;transform:translateY(1px)}
+#mbnav .mbtab{appearance:none;border:0;background:transparent;font:inherit;font-size:.84rem;font-weight:600;opacity:.62;
+  padding:7px 13px;border-radius:10px;cursor:pointer;transition:.18s;position:relative;color:inherit;white-space:nowrap}
+#mbnav .mbtab:hover{opacity:.95;background:rgba(122,63,242,.07)}
+#mbnav .mbtab.on{opacity:1;color:var(--gene)}
+#mbnav .mbtab.on::after{content:"";position:absolute;left:12px;right:12px;bottom:2px;height:3px;border-radius:3px;
+  background:linear-gradient(90deg,var(--gene),var(--mol))}
+#mbnav .mbsp{flex:1}
+#mbnav .mbkb{font-size:.68rem;opacity:.5;white-space:nowrap}
+body{padding-top:var(--nav-h)}
+.mbview{display:block;max-width:1120px;margin:0 auto;padding:46px clamp(14px,3vw,34px) 40px;font-size:.92rem;line-height:1.6;
+  border-top:1px solid rgba(122,63,242,.1);scroll-margin-top:calc(var(--nav-h) + 8px)}
+.mbkick{font-family:'IBM Plex Mono',monospace;font-size:11px;letter-spacing:.14em;color:var(--faint);margin-bottom:6px}
+.mbview h1{font-family:'Chakra Petch',sans-serif;font-size:1.7rem;margin:18px 0 4px;letter-spacing:-.5px}
+.mbview .sub{opacity:.6;font-size:.86rem;margin-bottom:26px}
+.mbgrid{display:grid;gap:14px}
+.mbcard{background:var(--surface,#fff);border:1px solid rgba(122,63,242,.1);border-radius:18px;padding:18px 20px;
+  box-shadow:0 4px 22px rgba(70,40,160,.06);transition:.18s}
+.mbcard:hover{transform:translateY(-2px);box-shadow:0 8px 30px rgba(70,40,160,.11)}
+/* ── Axes ── */
+#mb-axes .axcards{grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin-bottom:26px}
+#mb-axes .axcard{cursor:pointer;position:relative;overflow:hidden}
+#mb-axes .axcard.on{border-color:var(--gene);box-shadow:0 8px 30px rgba(122,63,242,.17)}
+#mb-axes .axcard .ko{font-size:1.14rem;font-weight:700}
+#mb-axes .axcard .en{font-size:.68rem;letter-spacing:.1em;text-transform:uppercase;opacity:.5}
+#mb-axes .axcard .nums{margin-top:10px;font-size:.72rem;opacity:.65;display:flex;gap:10px}
+#mb-axes .axcard .glyph{position:absolute;right:-6px;bottom:-10px;font-size:3.1rem;opacity:.07}
+.mbtable{width:100%;border-collapse:collapse;background:var(--surface,#fff);border-radius:16px;overflow:hidden;
+  box-shadow:0 4px 22px rgba(70,40,160,.06);font-size:.84rem}
+.mbtable th{text-align:left;padding:10px 13px;font-size:.66rem;letter-spacing:.08em;text-transform:uppercase;opacity:.5;
+  border-bottom:1px solid rgba(122,63,242,.1)}
+.mbtable td{padding:9px 13px;border-bottom:1px solid rgba(0,0,0,.045);vertical-align:middle}
+.mbtable tbody tr{cursor:pointer;transition:.12s}
+.mbtable tbody tr:hover td{background:rgba(122,63,242,.05)}
+.mbmol{font-weight:650;color:var(--mol)}
+.mbph{opacity:.78;font-size:.8rem}
+.mbbar{height:7px;border-radius:5px;background:rgba(122,63,242,.1);min-width:70px;position:relative;overflow:hidden}
+.mbbar i{position:absolute;inset:0;right:auto;border-radius:5px;background:linear-gradient(90deg,var(--gene),var(--mol))}
+.chip{display:inline-block;border-radius:7px;padding:1.5px 8px;font-size:.66rem;font-weight:600;margin:1px 2px;white-space:nowrap}
+.c-aff{background:#E6F6F9;color:#08707F}.c-mouse{background:#F1EAFF;color:#5B2BC4}
+.c-appr{background:#E7F7EB;color:#1D7A33}.c-warn{background:#FCECEC;color:#A32020}
+.c-nat{background:#F2F8E5;color:#59790F}.c-phase{background:#FFF4E2;color:#9A6A08}
+@media (prefers-color-scheme:dark){
+  .c-aff{background:#0B3A42;color:#7FDCEA}.c-mouse{background:#2A1C50;color:#C9ADFF}
+  .c-appr{background:#11391C;color:#8FE3A5}.c-warn{background:#471616;color:#F2A3A3}
+  .c-nat{background:#2B3A10;color:#C8E386}.c-phase{background:#45350F;color:#F2CE8A}}
+/* ── Molecule drawer/view ── */
+#mbdrawer{position:fixed;top:var(--nav-h);right:0;bottom:0;width:min(440px,94vw);z-index:880;transform:translateX(105%);
+  transition:.28s cubic-bezier(.2,.8,.2,1);background:var(--surface,#fff);border-left:1px solid rgba(122,63,242,.14);
+  box-shadow:-18px 0 50px rgba(40,20,90,.14);overflow-y:auto;padding:22px 24px 40px}
+#mbdrawer.open{transform:none}
+#mbdrawer h3{font-family:'Chakra Petch',sans-serif;font-size:1.3rem;margin:2px 0 2px;color:var(--mol)}
+#mbdrawer .mclose{position:absolute;top:14px;right:16px;border:0;background:rgba(122,63,242,.08);width:30px;height:30px;
+  border-radius:9px;cursor:pointer;font-size:1rem;color:inherit}
+#mbdrawer .sect{font-size:.66rem;letter-spacing:.1em;text-transform:uppercase;opacity:.5;margin:20px 0 7px;font-weight:700}
+#mbdrawer table{width:100%;font-size:.78rem;border-collapse:collapse}
+#mbdrawer td{padding:5px 4px;border-bottom:1px solid rgba(0,0,0,.05)}
+#mbdrawer .dir{font-weight:800}
+.mbaxbar{display:flex;align-items:center;gap:9px;margin:5px 0}
+.mbaxbar .l{width:92px;font-size:.74rem;opacity:.75}
+/* ── Molecules tab search ── */
+#mb-mol .searchrow{display:flex;gap:10px;margin:6px 0 20px}
+#mb-mol input{flex:1;max-width:430px;font:inherit;padding:11px 16px;border-radius:13px;border:1.5px solid rgba(122,63,242,.2);
+  background:var(--surface,#fff);color:inherit;outline:none;transition:.15s}
+#mb-mol input:focus{border-color:var(--gene);box-shadow:0 0 0 4px rgba(122,63,242,.12)}
+#mb-mol .sugg{position:absolute;background:var(--surface,#fff);border:1px solid rgba(122,63,242,.16);border-radius:12px;
+  box-shadow:0 10px 34px rgba(40,20,90,.16);margin-top:4px;overflow:hidden;z-index:50;min-width:300px}
+#mb-mol .sugg div{padding:8px 14px;cursor:pointer;font-size:.84rem}
+#mb-mol .sugg div:hover{background:rgba(122,63,242,.07)}
+/* ── Validation ── */
+#mb-val .vrow{display:flex;align-items:center;gap:12px;margin:7px 0}
+#mb-val .vlab{width:230px;font-size:.8rem}
+#mb-val .vbar{flex:1;height:13px;border-radius:7px;background:rgba(122,63,242,.08);position:relative;overflow:hidden}
+#mb-val .vbar i{position:absolute;inset:0;right:auto;border-radius:7px}
+#mb-val .pos i{background:linear-gradient(90deg,#15B880,#0BD6A0)}
+#mb-val .neg i{background:linear-gradient(90deg,#F26D6D,#F2A33C)}
+#mb-val .vpct{width:56px;text-align:right;font-weight:700;font-size:.8rem}
+.verdict{border-left:4px solid var(--gene);padding:10px 16px;background:rgba(122,63,242,.05);border-radius:0 12px 12px 0;margin:14px 0}
+/* ── Methods ── */
+#mb-meth .pipe{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:18px 0 26px}
+#mb-meth .pnode{background:var(--surface,#fff);border:1.5px solid rgba(122,63,242,.2);border-radius:13px;padding:10px 15px;
+  font-size:.8rem;font-weight:600;box-shadow:0 3px 14px rgba(70,40,160,.06)}
+#mb-meth .parr{opacity:.4;font-size:1.05rem}
+#mb-meth .srcgrid{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+#mb-meth .srcgrid .mbcard{padding:13px 15px}
+#mb-meth .srcgrid b{font-size:1.05rem}
+#mb-meth .srcgrid .n{font-size:1.25rem;font-weight:800;background:linear-gradient(90deg,var(--gene),var(--mol));
+  -webkit-background-clip:text;background-clip:text;color:transparent}
+#mb-meth .srcgrid small{opacity:.55;font-size:.68rem}
+/* ── 고급화: h1 룰 · 키커 · 섹션 워시 · 랭크 메달 · 바 글로우 ── */
+.mbview h1::after{content:"";display:block;width:66px;height:4px;border-radius:4px;margin:10px 0 2px;
+  background:linear-gradient(90deg,var(--gene),var(--pheno),var(--mol))}
+.mbkick{color:var(--gene);opacity:.6}
+.mbkick::before{content:"";display:inline-block;width:22px;height:2px;border-radius:2px;margin:0 8px 4px 0;
+  background:linear-gradient(90deg,var(--gene),var(--mol));vertical-align:middle}
+#mb-axes{background:radial-gradient(640px 320px at 88% -5%, rgba(122,63,242,.06), transparent)}
+#mb-mol{background:radial-gradient(640px 320px at 10% -5%, rgba(8,188,212,.06), transparent)}
+#mb-val{background:radial-gradient(640px 320px at 88% -5%, rgba(240,38,156,.05), transparent)}
+#mb-meth{background:radial-gradient(640px 320px at 10% -5%, rgba(122,63,242,.05), transparent)}
+#mb-axes .axcard{border-top:3px solid var(--acc,transparent)}
+#mb-axes .axcard .glyph{opacity:.13;filter:saturate(1.2)}
+#mb-axes .axcard.on{border-color:var(--acc);box-shadow:0 10px 32px color-mix(in srgb, var(--acc) 26%, transparent)}
+#mb-axes .axcard .nums span:first-child{color:var(--acc);font-weight:700;opacity:.9}
+.rk{display:inline-flex;min-width:23px;height:23px;align-items:center;justify-content:center;border-radius:8px;
+  font-size:.72rem;font-weight:700;color:var(--muted);background:rgba(122,63,242,.05)}
+.rk1{background:linear-gradient(135deg,#FFD66B,#FFAC33);color:#5C3B00;box-shadow:0 2px 8px rgba(255,172,51,.4)}
+.rk2{background:linear-gradient(135deg,#ECEAF6,#CFCBE2);color:#4E4869}
+.rk3{background:linear-gradient(135deg,#F6E3CF,#E3B98B);color:#6B421A}
+.mbtable thead th{background:rgba(122,63,242,.045)}
+.mbtable tbody tr:hover td{background:rgba(122,63,242,.065)}
+.mbbar{height:8px}
+.mbbar i{box-shadow:0 0 10px rgba(122,63,242,.4)}
+.mbmol{letter-spacing:.1px}
+.chip{border:1px solid rgba(0,0,0,.045)}
+/* ───────── HERO BAND (knowledge-graph constellation) ───────── */
+#mb-hero{position:relative;overflow:hidden;background:#13092E;color:#F2EEFF;
+  font-family:'Inter',system-ui,sans-serif;min-height:clamp(440px,60vh,580px);display:flex;align-items:center;
+  border-bottom:1px solid rgba(122,63,242,.28)}
+#mb-hero::before{content:"";position:absolute;inset:0;pointer-events:none;background:
+  radial-gradient(900px 480px at 10% -12%,rgba(122,63,242,.40),transparent 60%),
+  radial-gradient(720px 420px at 90% 6%,rgba(240,38,156,.22),transparent 62%),
+  radial-gradient(680px 480px at 72% 112%,rgba(8,188,212,.18),transparent 62%)}
+#mbgcanvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#mb-hero .hscrim{position:absolute;inset:0;z-index:1;pointer-events:none;
+  background:linear-gradient(90deg,rgba(19,9,46,.92) 0%,rgba(19,9,46,.62) 32%,rgba(19,9,46,.1) 58%,transparent 70%)}
+#mb-hero .hwrap{position:relative;z-index:2;max-width:1120px;margin:0 auto;width:100%;
+  padding:58px clamp(14px,3vw,34px) 50px}
+#mb-hero .hkick{font-family:'IBM Plex Mono',monospace;font-size:11px;letter-spacing:.22em;color:#B9A8F2;margin-bottom:16px}
+#mb-hero .htitle{display:flex;align-items:center;gap:16px;margin:0;font-family:'Chakra Petch',sans-serif;
+  font-size:clamp(2.6rem,6vw,4.2rem);letter-spacing:-1.5px;line-height:1.02;color:#fff;font-weight:700}
+#mb-hero .htitle .hb{background:linear-gradient(92deg,#B08CFF,#F06CE8 55%,#FF7CC4);
+  -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+#mb-hero .hmouse{width:clamp(66px,8vw,96px);height:auto;flex:none;filter:drop-shadow(0 0 20px rgba(176,140,255,.5))}
+#mb-hero .hsub{max-width:600px;font-size:clamp(.95rem,1.4vw,1.07rem);line-height:1.68;color:#CFC4F2;margin:18px 0 0}
+#mb-hero .hsub b{color:#fff;font-weight:600}
+#mb-hero .hstats{display:flex;gap:clamp(20px,4vw,48px);flex-wrap:wrap;margin-top:32px}
+#mb-hero .hstat b{display:block;font-family:'Chakra Petch',sans-serif;font-size:clamp(1.35rem,2.6vw,1.85rem);
+  letter-spacing:-.5px;color:#fff;font-variant-numeric:tabular-nums}
+#mb-hero .hstat span{font-size:.7rem;letter-spacing:.09em;text-transform:uppercase;color:#9D8CD0}
+#mb-hero .hcta{display:flex;gap:10px;margin-top:32px;flex-wrap:wrap}
+#mb-hero .hbtn{appearance:none;border:0;cursor:pointer;font:inherit;font-weight:600;font-size:.88rem;
+  padding:11px 21px;border-radius:11px;color:#17092E;background:linear-gradient(92deg,#C9ADFF,#FF9AD4);
+  box-shadow:0 6px 24px rgba(176,108,255,.32);transition:.15s}
+#mb-hero .hbtn:hover{transform:translateY(-1px);box-shadow:0 10px 30px rgba(176,108,255,.48)}
+#mb-hero .hbtn.ghost{background:rgba(255,255,255,.07);color:#E4DBFF;border:1px solid rgba(255,255,255,.18);box-shadow:none}
+#mb-hero .hbtn.ghost:hover{background:rgba(255,255,255,.13)}
+#mb-hero .hsrcs{margin-top:36px;font-family:'IBM Plex Mono',monospace;font-size:10.5px;letter-spacing:.12em;color:#8E7BC4}
+.langbar{top:calc(var(--nav-h) + 12px)!important;z-index:901!important}
+/* hero band above carries the brand — slim the in-app header (CSS only, React untouched) */
+.root .hero .wordmark,.root .hero .worm,.root .hero3d,.root .hero .tagline{display:none!important}
+.root .hero{padding:16px 0 8px!important;margin-bottom:0!important}
+@media (max-width:760px){#mbnav{overflow-x:auto}#mbnav .mbkb{display:none}#mb-val .vlab{width:140px}
+  #mb-hero .hscrim{background:linear-gradient(180deg,rgba(19,9,46,.85),rgba(19,9,46,.55))}}
+</style>
+
+<nav id="mbnav" aria-label="MouseBERT navigation">
+  <div class="brand" onclick="MB.go('tri')">
+    <svg width="38" height="23" viewBox="0 0 66 40" aria-hidden="true">
+      <defs><linearGradient id="nvSil" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0" stop-color="#7A3FF2"/><stop offset=".55" stop-color="#B52ECB"/><stop offset="1" stop-color="#F0269C"/></linearGradient></defs>
+      <circle cx="36" cy="12" r="5.2" fill="url(#nvSil)"/>
+      <path d="M63.5,28 C61,21.5 54.5,18 48,17.5 C45,12.5 37.5,10 31,11.5 C21,13.8 11.5,19.5 10.5,26 C9.7,30.5 14,33.5 20.5,33.5 L56,33.5 C61.5,33.5 64.5,31 63.5,28 Z" fill="url(#nvSil)"/>
+      <path d="M11.5,29.5 C3.5,33 -0.5,26.5 3,21.5" fill="none" stroke="url(#nvSil)" stroke-width="2.7" stroke-linecap="round"/>
+    </svg>
+    <div><b>MouseBERT</b> <small>VAULT</small></div>
+  </div>
+  <button class="mbtab on" data-v="tri"   onclick="MB.go('tri')">Triangulate</button>
+  <button class="mbtab"    data-v="axes"  onclick="MB.go('axes')">Axes</button>
+  <button class="mbtab"    data-v="mol"   onclick="MB.go('mol')">Molecules</button>
+  <button class="mbtab"    data-v="assay" onclick="MB.go('assay')">Assay</button>
+  <button class="mbtab"    data-v="model" onclick="MB.go('model')">Models</button>
+  <button class="mbtab"    data-v="val"   onclick="MB.go('val')">Validation</button>
+  <button class="mbtab"    data-v="meth"  onclick="MB.go('meth')">Methods</button>
+  <span class="mbsp"></span><span class="mbkb" id="mbkb"></span>
+</nav>
+
+<section class="mbview" id="mb-axes">
+  <div class="mbkick">// PHENOTYPE AXES</div>
+  <h1>Phenotype Axes <span style="opacity:.4;font-size:1rem">disease-relevant bundles</span></h1>
+  <div class="sub">Gene-sharing 2-hop inference (IC-weighted) × external evidence · evidence tier: <b>inferred</b></div>
+  <div class="mbgrid axcards" id="axcards"></div>
+  <div id="axtable">loading…</div>
+  <div class="sub" id="axfoot" style="margin-top:14px">score = best IC-weighted hypothesis per axis · click a row for the molecule evidence card · measures <b>mechanistic plausibility</b>, not in-vivo efficacy (see Validation)</div>
+</section>
+
+<section class="mbview" id="mb-mol">
+  <div class="mbkick">// MOLECULE PROFILES</div>
+  <h1>Molecule Profiles <span style="opacity:.4;font-size:1rem"></span></h1>
+  <div class="sub">222,420 molecules — ChEMBL affinity · IUPHAR direction · clinical stage · warnings · cytotoxicity · natural origin</div>
+  <div class="searchrow" style="position:relative">
+    <input id="molq" placeholder="Search molecules — e.g. sirolimus, dopamine, resveratrol…" autocomplete="off"/>
+    <div class="sugg" id="molsugg" style="display:none"></div>
+  </div>
+  <div id="molview"><div class="mbcard" style="opacity:.6">Search, or click a row in the Axes tab.</div></div>
+</section>
+
+
+<section class="mbview" id="mb-assay">
+  <div class="mbkick">// ASSAY DESIGNER</div>
+  <h1>Assay Designer <span style="opacity:.4;font-size:1rem">study planning</span></h1>
+  <div class="sub" id="assaysub">Molecule × axis → prior evidence, direction, literature dosing mentions, and power analysis — a pre-IACUC planning brief, not a protocol.</div>
+  <div class="searchrow" style="position:relative;display:flex;gap:10px;flex-wrap:wrap">
+    <input id="asq" placeholder="Molecule — e.g. sirolimus, reserpine…" autocomplete="off"
+      style="flex:1;max-width:340px;font:inherit;padding:11px 16px;border-radius:13px;border:1.5px solid rgba(122,63,242,.2);background:var(--surface);color:inherit;outline:none"/>
+    <select id="asax" style="font:inherit;padding:10px 14px;border-radius:13px;border:1.5px solid rgba(122,63,242,.2);background:var(--surface);color:inherit"></select>
+    <button id="asgo" style="font:inherit;font-weight:700;padding:10px 22px;border-radius:13px;border:0;cursor:pointer;color:#fff;background:linear-gradient(92deg,var(--gene),var(--pheno))">Design</button>
+  </div>
+  <div id="asout"><div class="mbcard" style="opacity:.6">Pick a molecule and an axis.</div></div>
+</section>
+
+<section class="mbview" id="mb-model">
+  <div class="mbkick">// MODEL FINDER</div>
+  <h1>Model Finder <span style="opacity:.4;font-size:1rem">existing mouse lines</span></h1>
+  <div class="sub">Is there already a mouse for this hypothesis? — MGI alleles with phenotype annotations + live IMPC knockout calls.</div>
+  <div class="searchrow" style="position:relative;display:flex;gap:10px">
+    <input id="mfq" placeholder="Gene symbol — e.g. Mtor, Snca, Apoe…" autocomplete="off"
+      style="flex:1;max-width:340px;font:inherit;padding:11px 16px;border-radius:13px;border:1.5px solid rgba(122,63,242,.2);background:var(--surface);color:inherit;outline:none"/>
+    <button id="mfgo" style="font:inherit;font-weight:700;padding:10px 22px;border-radius:13px;border:0;cursor:pointer;color:#fff;background:linear-gradient(92deg,var(--mol),var(--gene))">Find</button>
+  </div>
+  <div id="mfout"><div class="mbcard" style="opacity:.6">Enter a gene symbol.</div></div>
+</section>
+<section class="mbview" id="mb-val">
+  <div class="mbkick">// RETROSPECTIVE VALIDATION</div>
+  <h1>Retrospective Validation <span style="opacity:.4;font-size:1rem">known-answer test</span></h1>
+  <div class="sub">Do axis scores recover known actives? — NIA ITP (lifespan) · established motor/PD toxicants · reproduce with <code>backend/validate_axes.py</code></div>
+  <div id="valbody"></div>
+</section>
+
+<section class="mbview" id="mb-meth">
+  <div class="mbkick">// METHODS &amp; DATA</div>
+  <h1>Methods &amp; Data <span style="opacity:.4;font-size:1rem">two-layer design</span></h1>
+  <div class="sub">Two layers — live literature Bayesian triangulation + knowledge-graph evidence layer (v8)</div>
+  <div id="methbody"></div>
+</section>
+
+<div id="mbdrawer" aria-label="molecule evidence">
+  <button class="mclose" onclick="MB.closeDrawer()">✕</button>
+  <div id="mbdrawerbody">…</div>
+</div>
+
+<script>
+const MB = (function(){
+  const $=s=>document.querySelector(s);
+  // ── 셸 i18n: 영어 기본 · 기존 언어 버튼(EN/中文/ES/한국어)과 연동 ──
+  let L='en';
+  const AXNAME={lifespan:{en:"Lifespan",ko:"수명",es:"Longevidad",zh:"寿命"},
+    motor:{en:"Motor",ko:"운동성",es:"Motricidad",zh:"运动"},
+    neurodegen:{en:"Neurodegeneration",ko:"신경퇴행",es:"Neurodegeneración",zh:"神经退行"},
+    parkinson:{en:"Parkinson",ko:"파킨슨병",es:"Parkinson",zh:"帕金森"},
+    alzheimer:{en:"Alzheimer",ko:"알츠하이머병",es:"Alzheimer",zh:"阿尔茨海默"}};
+  const S={
+    axTitle:{en:"Phenotype Axes",ko:"Phenotype Axes",es:"Phenotype Axes",zh:"Phenotype Axes"},
+    axTitleSub:{en:"disease-relevant bundles",ko:"표현형 축",es:"ejes fenotípicos",zh:"表型轴"},
+    axSub:{en:"Gene-sharing 2-hop inference (IC-weighted) × external evidence — pick an axis to see top candidates · evidence tier: <b>inferred</b>",
+      ko:"유전자 공유 2-hop 추론 (IC 보정) × 외부 근거 — 축을 고르면 상위 후보가 나옵니다 · evidence tier: <b>inferred</b>",
+      es:"Inferencia 2-hop por genes compartidos (ponderada por IC) × evidencia externa — elige un eje · nivel: <b>inferred</b>",
+      zh:"基因共享 2-hop 推断（IC 加权）× 外部证据 — 选择一个轴查看候选 · 证据级别：<b>inferred</b>"},
+    axFoot:{en:"score = best IC-weighted hypothesis in the axis (shared-gene hypergeometric × phenotype specificity) · click a row for the molecule card · this ranking measures <b>mechanistic plausibility</b>, not in-vivo efficacy (see Validation)",
+      ko:"score = 축 내 최고 IC-보정 가설 (공유 유전자 초기하 검정 × 표현형 특이도) · 행 클릭 = 분자 근거 카드 · 이 랭킹은 <b>기전 타당성</b>이지 생체 효능 예측이 아닙니다 (Validation 참조)",
+      es:"score = mejor hipótesis ponderada por IC del eje · clic en una fila para la ficha · mide <b>plausibilidad mecanística</b>, no eficacia in vivo (ver Validation)",
+      zh:"score = 该轴内最高 IC 加权假设（共享基因超几何检验 × 表型特异性）· 点击行查看分子证据卡 · 此排名衡量<b>机制合理性</b>，并非体内疗效预测（见 Validation）"},
+    terms:{en:"MP",ko:"MP",es:"MP",zh:"MP"}, mols:{en:"molecules",ko:"분자",es:"moléculas",zh:"分子"},
+    molTitle:{en:"Molecule Profiles",ko:"분자 근거 카드",es:"Perfiles de moléculas",zh:"分子档案"},
+    molSub:{en:"222,420 molecules — ChEMBL affinity · IUPHAR direction · clinical stage · safety warnings · ToxCast cytotoxicity · natural-product origin, one card",
+      ko:"222,420개 분자 — ChEMBL 역가 · IUPHAR 방향 · 임상 단계 · 안전성 경고 · ToxCast 세포독성 · 천연물 출처를 한 카드로",
+      es:"222.420 moléculas — afinidad ChEMBL · dirección IUPHAR · fase clínica · advertencias · citotoxicidad ToxCast · origen natural",
+      zh:"222,420 个分子 — ChEMBL 亲和力 · IUPHAR 方向 · 临床阶段 · 安全警告 · ToxCast 细胞毒性 · 天然产物来源"},
+    molPh:{en:"Search molecules — e.g. sirolimus, dopamine, resveratrol…",ko:"분자 이름 검색 — 예: sirolimus, dopamine, resveratrol…",
+      es:"Buscar moléculas — p. ej. sirolimus, dopamine…",zh:"搜索分子 — 例如 sirolimus, dopamine…"},
+    molHint:{en:"Search, or click a row in the Axes tab.",ko:"검색하거나, Axes 탭에서 행을 클릭하세요.",es:"Busca, o haz clic en una fila de Axes.",zh:"搜索，或在 Axes 标签中点击某行。"},
+    valTitle:{en:"Retrospective Validation",ko:"Retrospective Validation",es:"Validación retrospectiva",zh:"回顾性验证"},
+    valTitleSub:{en:"known-answer test",ko:"검증",es:"validación",zh:"验证"},
+    valSub:{en:"Do axis scores recover known actives? — NIA ITP (lifespan) · established motor/PD toxicants · 2026-11-06 · reproduce with <code>backend/validate_axes.py</code>",
+      ko:"축 점수가 '이미 아는 답'을 맞히는지 — NIA ITP(수명) · 확립된 운동/파킨슨 독성물질 · 2026-11-06 · <code>backend/validate_axes.py</code> 로 재현",
+      es:"¿Los puntajes recuperan activos conocidos? — NIA ITP · tóxicos motores/PD establecidos · reproducible con <code>validate_axes.py</code>",
+      zh:"轴分数能否找回已知活性物？— NIA ITP（寿命）· 已确立的运动/帕金森毒物 · 可用 <code>validate_axes.py</code> 复现"},
+    bar:{en:"(bar = axis-score percentile)",ko:"(막대 = 축 점수 백분위)",es:"(barra = percentil)",zh:"（条形 = 轴分数百分位）"},
+    methTitle:{en:"Methods & Data",ko:"Methods & Data",es:"Métodos y datos",zh:"方法与数据"},
+    methTitleSub:{en:"two-layer design",ko:"방법·데이터",es:"métodos",zh:"方法·数据"},
+    methSub:{en:"Two layers — live literature Bayesian triangulation + knowledge-graph evidence layer (v8)",
+      ko:"두 층 구조 — 문헌 Bayesian 삼각측량(실시간) + 지식그래프 근거 레이어(v8)",
+      es:"Dos capas — triangulación bayesiana de literatura en vivo + capa de evidencia de grafo (v8)",
+      zh:"两层结构 — 实时文献贝叶斯三角测量 + 知识图谱证据层（v8）"},
+    approved:{en:"Approved",ko:"승인약",es:"Aprobado",zh:"已批准"},
+    offline:{en:"Backend unreachable — is the server running with the v8 KB?",ko:"백엔드에 연결하지 못했습니다 — 서버가 v8 KB 로 떠 있는지 확인하세요.",
+      es:"Backend no disponible — ¿está el servidor con la KB v8?",zh:"无法连接后端 — 服务器是否已加载 v8 KB？"},
+    heroKick:{en:"KNOWLEDGE-GRAPH TRIANGULATION &middot; <i>MUS MUSCULUS</i>",ko:"지식그래프 삼각측량 &middot; <i>MUS MUSCULUS</i>",
+      es:"TRIANGULACI&Oacute;N DE GRAFO DE CONOCIMIENTO &middot; <i>MUS MUSCULUS</i>",zh:"知识图谱三角测量 &middot; <i>MUS MUSCULUS</i>"},
+    heroSub:{en:"Every hypothesis is a triangle — <b>gene &times; phenotype &times; molecule</b>. MouseBERT crosses the mouse literature with six curated databases to rank which triangles are worth testing.",
+      ko:"모든 가설은 삼각형입니다 — <b>gene &times; phenotype &times; molecule</b>. MouseBERT 는 마우스 문헌과 6개 큐레이션 데이터베이스를 교차해 '시험할 가치가 있는 삼각형'의 순위를 매깁니다.",
+      es:"Cada hip&oacute;tesis es un tri&aacute;ngulo — <b>gen &times; fenotipo &times; mol&eacute;cula</b>. MouseBERT cruza la literatura murina con seis bases curadas para priorizar qu&eacute; tri&aacute;ngulos vale la pena probar.",
+      zh:"每个假设都是一个三角形 — <b>基因 &times; 表型 &times; 分子</b>。MouseBERT 将小鼠文献与六个精选数据库交叉，对值得验证的三角形进行排序。"},
+    hs1:{en:"graph associations",ko:"그래프 연관",es:"asociaciones",zh:"图谱关联"},
+    hs2:{en:"ranked hypotheses",ko:"순위화된 가설",es:"hip&oacute;tesis",zh:"排序假设"},
+    hs3:{en:"molecules",ko:"분자",es:"mol&eacute;culas",zh:"分子"},
+    hs4:{en:"curated sources",ko:"큐레이션 출처",es:"fuentes curadas",zh:"精选来源"},
+    hc1:{en:"Explore the axes",ko:"축 탐색하기",es:"Explorar los ejes",zh:"探索表型轴"},
+    hc2:{en:"How it works",ko:"작동 원리",es:"C&oacute;mo funciona",zh:"工作原理"}
+  };
+  const T=k=>(S[k]&&(S[k][L]||S[k].en))||k;
+  const VALC={
+    motor:{title:{en:"Motor axis — 8 established motor toxicants",ko:"운동 축 — 확립된 운동독성 8종",es:"Eje motor — 8 tóxicos motores",zh:"运动轴 — 8 种已确立运动毒物"},
+      note:{en:"Works — known motor toxicants cluster at the top of the axis.",ko:"유효 — 알려진 운동독성 물질이 축 상위에 모입니다.",es:"Funciona — los tóxicos conocidos se agrupan arriba.",zh:"有效 — 已知运动毒物聚集在轴顶部。"}},
+    parkinson:{title:{en:"Parkinson axis — 5 dopaminergic toxicants",ko:"파킨슨 축 — 도파민 신경독성 5종",es:"Eje Parkinson — 5 tóxicos dopaminérgicos",zh:"帕金森轴 — 5 种多巴胺能毒物"},
+      note:{en:"Same direction — set too small for significance.",ko:"같은 방향의 경향 — 세트가 작아 유의 경계.",es:"Misma dirección — conjunto pequeño.",zh:"方向一致 — 样本过小，处于显著性边缘。"}},
+    lifespan:{title:{en:"Lifespan axis — NIA ITP: 8 positives vs 7 negatives",ko:"수명 축 — NIA ITP 양성 8 vs 음성 7",es:"Eje longevidad — ITP: 8 positivos vs 7 negativos",zh:"寿命轴 — NIA ITP：8 阳性 vs 7 阴性"},
+      note:{en:"ITP negatives rank as high as positives — the failed negatives are exactly the mechanistically famous compounds that earned a trial.",
+        ko:"ITP 음성이 양성만큼 높음 — 실패한 음성들은 정확히 '기전적으로 유명해서 시험까지 간' 화합물.",
+        es:"Los negativos puntúan tan alto como los positivos — eran los compuestos mecanísticamente famosos.",zh:"ITP 阴性与阳性得分相当 — 失败的阴性恰是“机制上出名到值得试验”的化合物。"}},
+    verdict:{en:"<b>Interpretation.</b> 2-hop gene sharing measures <b>mechanistic plausibility (worth testing)</b>; in-vivo efficacy (absorption, dosing, PK) lives outside the graph. MouseBERT is a <b>hypothesis generator</b>, not an efficacy oracle — strongest on axes where mechanism sits close to phenotype (motor, PD).",
+      ko:"<b>해석.</b> 2-hop 유전자 공유는 <b>기전 타당성(시험할 가치)</b>을 측정하며, 생체 효능(흡수·용량·약동학)은 그래프 밖 정보입니다. MouseBERT 는 <b>hypothesis generator</b> 이지 efficacy oracle 이 아닙니다 — 기전과 표현형이 가까운 축(운동·파킨슨)에서 가장 강합니다.",
+      es:"<b>Interpretación.</b> El 2-hop mide <b>plausibilidad mecanística</b>; la eficacia in vivo queda fuera del grafo. MouseBERT es un <b>generador de hipótesis</b>, no un oráculo de eficacia.",
+      zh:"<b>解读。</b>2-hop 基因共享衡量的是<b>机制合理性（值得试验）</b>；体内疗效（吸收、剂量、药代）在图谱之外。MouseBERT 是<b>假设生成器</b>，而非疗效预言机 — 在机制与表型接近的轴（运动、帕金森）上最强。"}};
+  function syncLang(){
+    document.addEventListener('click',e=>{
+      const b=e.target.closest&&e.target.closest('.langbtn'); if(!b)return;
+      const map={'EN':'en','中文':'zh','ES':'es','한국어':'ko'};
+      const nl=map[b.textContent.trim()]; if(nl&&nl!==L){L=nl;applyLang();}
+    },true);
+  }
+  function applyLang(){
+    $('#mb-axes h1').innerHTML=`${T('axTitle')} <span style="opacity:.4;font-size:1rem">${T('axTitleSub')}</span>`;
+    $('#mb-axes .sub').innerHTML=T('axSub');
+    $('#axfoot').innerHTML=T('axFoot');
+    $('#mb-mol h1').innerHTML=`${T('molTitle')} <span style="opacity:.4;font-size:1rem"></span>`;
+    $('#mb-mol .sub').innerHTML=T('molSub');
+    const q=$('#molq'); if(q)q.placeholder=T('molPh');
+    $('#mb-val h1').innerHTML=`${T('valTitle')} <span style="opacity:.4;font-size:1rem">${T('valTitleSub')}</span>`;
+    $('#mb-val .sub').innerHTML=T('valSub');
+    $('#mb-meth h1').innerHTML=`${T('methTitle')} <span style="opacity:.4;font-size:1rem">${T('methTitleSub')}</span>`;
+    $('#mb-meth .sub').innerHTML=T('methSub');
+    const hk=$('#hkick'),hb=$('#hsub');
+    if(hk)hk.innerHTML=T('heroKick'); if(hb)hb.innerHTML=T('heroSub');
+    ['hs1','hs2','hs3','hs4','hc1','hc2'].forEach(k=>{const el=$('#'+k);if(el)el.innerHTML=T(k)});
+    loadAxes(); renderVal(); renderMeth();
+  }
+  const AXG={lifespan:"⏳",motor:"🏃",neurodegen:"🧠",parkinson:"🐭",alzheimer:"🧩"};
+  const AXACC={lifespan:"#F5A623",motor:"#19C37D",neurodegen:"#8A63F5",parkinson:"#F0269C",alzheimer:"#08BCD4"};
+  let axesCache=null, curAxis="parkinson", health=null;
+  async function j(u){await (typeof resolveBackend==='function'?resolveBackend():0);const r=await fetch(BACKEND+u);if(!r.ok)throw new Error(u);return r.json()}
+
+  // ── HERO: 3D knowledge-graph constellation (real KB entities) ──
+  function heroInit(){
+    document.querySelectorAll('#mb-hero .hstat b').forEach(el=>{
+      const n=+el.dataset.n, t0=performance.now(), dur=1600;
+      requestAnimationFrame(function tick(t){
+        const p=Math.min(1,(t-t0)/dur), e=1-Math.pow(1-p,3);
+        el.textContent=Math.round(n*e).toLocaleString('en-US');
+        if(p<1)requestAnimationFrame(tick);
+      });
+    });
+    const cv=document.getElementById('mbgcanvas'); if(!cv)return;
+    const ctx=cv.getContext('2d');
+    const COL={g:'#A77BFF',p:'#FF5FB8',m:'#3BD6F0'};
+    const LAB=[["Mtor","g"],["Snca","g"],["App","g"],["Lrrk2","g"],["Sod1","g"],["Gba1","g"],
+      ["sirolimus","m"],["acarbose","m"],["MPTP","m"],["rotenone","m"],["canagliflozin","m"],["haloperidol","m"],
+      ["premature death","p"],["neurodegeneration","p"],["abnormal gait","p"],["tremors","p"],["astrocytosis","p"]];
+    let seed=20261109; const rnd=()=> (seed=(seed*16807)%2147483647)/2147483647;
+    const N=92, nodes=[];
+    for(let i=0;i<N;i++){
+      const th=Math.acos(2*rnd()-1), ph=rnd()*Math.PI*2, r=.5+rnd()*.5;
+      nodes.push({x:r*Math.sin(th)*Math.cos(ph), y:r*Math.cos(th)*.74, z:r*Math.sin(th)*Math.sin(ph),
+        t:(i<LAB.length?LAB[i][1]:["g","p","m"][i%3]), lab:(i<LAB.length?LAB[i][0]:null)});
+    }
+    const edges=[];
+    for(let i=0;i<N&&edges.length<190;i++)for(let j=i+1;j<N;j++){
+      const dx=nodes[i].x-nodes[j].x, dy=nodes[i].y-nodes[j].y, dz=nodes[i].z-nodes[j].z;
+      if(dx*dx+dy*dy+dz*dz<0.155 && nodes[i].t!==nodes[j].t) edges.push([i,j]);
+    }
+    let W=0,H=0,dpr=1;
+    function size(){
+      dpr=Math.min(2,window.devicePixelRatio||1);
+      W=cv.clientWidth; H=cv.clientHeight;
+      cv.width=W*dpr; cv.height=H*dpr; ctx.setTransform(dpr,0,0,dpr,0,0);
+    }
+    size(); addEventListener('resize',size);
+    let ry=0, px=0, py=0, tpx=0, tpy=0, run=true;
+    addEventListener('pointermove',e=>{tpx=(e.clientX/innerWidth-.5)*.46; tpy=(e.clientY/innerHeight-.5)*.26},{passive:true});
+    if('IntersectionObserver' in window)
+      new IntersectionObserver(es=>{run=es[0].isIntersecting},{threshold:.02}).observe(cv);
+    const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const P=new Array(N);
+    function frame(){
+      ry+=0.0016; px+=(tpx-px)*0.04; py+=(tpy-py)*0.04;
+      const cx=W*(W<760?0.5:0.66), cy=H*0.5, R=Math.min(W*0.46,H*0.78), f=2.3;
+      const cy1=Math.cos(ry+px), sy1=Math.sin(ry+px), cx1=Math.cos(py*0.8), sx1=Math.sin(py*0.8);
+      ctx.clearRect(0,0,W,H);
+      for(let i=0;i<N;i++){
+        const n=nodes[i];
+        let x=n.x*cy1+n.z*sy1, z0=-n.x*sy1+n.z*cy1;
+        let y=n.y*cx1-z0*sx1, z=n.y*sx1+z0*cx1;
+        const s=f/(f+z);
+        P[i]=[cx+x*R*s, cy+y*R*s, z, s];
+      }
+      ctx.lineWidth=1;
+      for(const [i,j] of edges){
+        const a=P[i], b=P[j], d=(a[3]+b[3])/2;
+        ctx.strokeStyle=`rgba(190,170,255,${(0.028+(d-0.72)*0.33).toFixed(3)})`;
+        ctx.beginPath(); ctx.moveTo(a[0],a[1]); ctx.lineTo(b[0],b[1]); ctx.stroke();
+      }
+      for(let i=0;i<N;i++){
+        const [x,y,z,s]=P[i], n=nodes[i], r=(n.lab?2.6:1.6)*s, c=COL[n.t];
+        ctx.shadowColor=c; ctx.shadowBlur=n.lab?12:6;
+        ctx.globalAlpha=Math.max(.14,Math.min(1,(s-0.62)*2.4));
+        ctx.fillStyle=c; ctx.beginPath(); ctx.arc(x,y,r,0,7); ctx.fill();
+        if(n.lab&&z<0.12&&x>W*(W<760?0:0.52)){
+          ctx.shadowBlur=0;
+          ctx.font='10.5px "IBM Plex Mono",monospace';
+          ctx.fillStyle=c; ctx.globalAlpha=Math.max(0,Math.min(.92,(0.12-z)*3));
+          ctx.fillText(n.lab, x+r+5, y+3.5);
+        }
+      }
+      ctx.globalAlpha=1; ctx.shadowBlur=0;
+      if(!still) requestAnimationFrame(()=>{ if(run) frame(); else setTimeout(()=>requestAnimationFrame(frame),400); });
+    }
+    frame();
+  }
+
+  // ── 볼트식 한 페이지: 탭 = 스크롤 앵커 ──
+  function go(v){
+    setTab(v);
+    if(v==='tri'){window.scrollTo({top:0,behavior:'smooth'});return}
+    const el=$('#mb-'+v); if(el)el.scrollIntoView({behavior:'smooth'});
+  }
+  function setTab(v){
+    document.querySelectorAll('#mbnav .mbtab').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
+  }
+  function watchScroll(){
+    const map=[['mb-meth','meth'],['mb-val','val'],['mb-model','model'],['mb-assay','assay'],['mb-mol','mol'],['mb-axes','axes']];
+    const onScroll=()=>{
+      const top=window.scrollY+innerHeight*0.38;
+      for(const [id,v] of map){const el=document.getElementById(id);
+        if(el&&el.offsetTop<=top){setTab(v);return}}
+      setTab('tri');
+    };
+    addEventListener('scroll',onScroll,{passive:true});
+  }
+
+  // 방향 화살표: curated(약리 방향) 진하게 · exploratory(CTD 발현) 흐리게
+  const dirArrow=bp=>{
+    if(bp.direction==null||bp.direction===0)return"";
+    const up=bp.direction>0, cur=bp.dir_tier==='curated';
+    const col=up?'#C0392B':'#1A9C6B', sym=up?'▲':'▼';
+    const tip=(up?'induces':'suppresses')+' · '+(cur?'curated (IUPHAR/OT)':'exploratory (CTD expression)');
+    return `<span title="${tip}" style="color:${col};opacity:${cur?1:.38};font-size:.72rem;margin-right:5px">${sym}</span>`;
+  };
+  const chips=e=>{
+    if(!e)return"";
+    const c=[];
+    if(e.best_pchembl!=null)c.push(`<span class="chip c-aff">pChEMBL ${e.best_pchembl.toFixed(1)}</span>`);
+    if(e.n_mouse_direct)c.push(`<span class="chip c-mouse">🐭 ${e.n_mouse_direct}</span>`);
+    if(e.max_clinical_stage)c.push(`<span class="chip ${e.max_clinical_stage==='APPROVAL'?'c-appr':'c-phase'}">${e.max_clinical_stage==='APPROVAL'?T('approved'):e.max_clinical_stage.replace('PHASE_','Ph ')}</span>`);
+    if(e.n_warnings)c.push(`<span class="chip c-warn">⚠ ${e.n_warnings}</span>`);
+    if(e.is_natural)c.push(`<span class="chip c-nat">🌿 natural</span>`);
+    return c.join("");
+  };
+
+  // ── Axes 뷰 ──
+  async function loadAxes(){
+    try{
+      if(!axesCache)axesCache=(await j('/api/axes')).axes;
+      $('#axcards').innerHTML=axesCache.map(a=>`
+        <div class="mbcard axcard ${a.axis===curAxis?'on':''}" style="--acc:${AXACC[a.axis]||'#7A3FF2'}" onclick="MB.pickAxis('${a.axis}')">
+          <div class="ko">${(AXNAME[a.axis]&&(AXNAME[a.axis][L]||AXNAME[a.axis].en))||a.axis}</div><div class="en">${a.axis}</div>
+          <div class="nums"><span>${T('terms')} ${a.n_terms}</span><span>${T('mols')} ${a.n_molecules.toLocaleString()}</span></div>
+          <div class="glyph">${AXG[a.axis]||"◦"}</div>
+        </div>`).join('');
+      const d=await j('/api/hypotheses?axis='+curAxis+'&limit=20');
+      const mx=Math.max(...d.items.map(i=>i.score),1);
+      $('#axtable').innerHTML=`<table class="mbtable"><thead><tr>
+        <th>#</th><th>molecule</th><th>top phenotype (MP)</th><th style="min-width:110px">score</th><th>genes</th><th>evidence</th></tr></thead><tbody>`+
+        d.items.map((it,i)=>`<tr onclick="MB.openMol('${it.mol_id}')">
+          <td><span class="rk ${i<3?'rk'+(i+1):''}">${i+1}</span></td>
+          <td class="mbmol">${it.label||it.mol_id}</td>
+          <td class="mbph">${it.best_pheno?`${dirArrow(it.best_pheno)}${it.best_pheno.label}`:""}</td>
+          <td><div style="display:flex;align-items:center;gap:8px"><div class="mbbar" style="flex:1"><i style="width:${100*it.score/mx}%"></i></div><b style="font-size:.78rem">${it.score}</b></div></td>
+          <td>${it.best_pheno?it.best_pheno.shared_genes:""}</td>
+          <td>${chips(it.evidence)}</td></tr>`).join('')+'</tbody></table>';
+    }catch(e){$('#axtable').innerHTML='<div class="mbcard">'+T('offline')+'</div>'}
+  }
+  function pickAxis(ax){curAxis=ax;loadAxes();}
+
+  // ── 분자 카드 ──
+  function cardHTML(c){
+    const e=c.evidence||{};
+    const axmx=Math.max(...(c.axes||[]).map(a=>a.score),1);
+    return `<h3>${c.label}</h3><div style="font-size:.7rem;opacity:.5">${c.mol_id}${(c.alias_ids||[]).length>1?' · 별칭 '+c.alias_ids.length+'개 통합':''}</div>
+    <div style="margin:10px 0 2px">${chips(e)}</div>
+    ${e.cytotox_um!=null?`<div style="font-size:.74rem;opacity:.7;margin-top:4px">ToxCast 세포독성 상한 ≈ <b>${e.cytotox_um.toFixed(1)} µM</b> — 이 농도 위 효과는 비특이적일 수 있음</div>`:""}
+    ${(c.top_affinities||[]).length?`<div class="sect">Top affinities (ChEMBL)</div>
+      <table>${c.top_affinities.map(a=>`<tr><td><b>${a.gene||a.gene_id}</b>${a.organism==='Mus musculus'?' 🐭':''}</td><td>pChEMBL ${a.pchembl}</td><td style="opacity:.7">${a.nM<1000?a.nM+' nM':(a.nM/1000).toFixed(1)+' µM'}</td></tr>`).join('')}</table>`:""}
+    ${(c.iuphar||[]).length?`<div class="sect">IUPHAR direction</div>
+      <table>${c.iuphar.map(x=>`<tr><td><b>${x.gene||''}</b></td><td>${x.action||''}</td><td class="dir" style="color:${x.direction<0?'#D44':'#1A9'}">${x.direction<0?'⊖ inhibit':x.direction>0?'⊕ activate':'·'}</td><td style="opacity:.7">${x.nM!=null?(x.nM<1000?x.nM+' nM':(x.nM/1000).toFixed(1)+' µM'):''}</td></tr>`).join('')}</table>`:""}
+    ${(c.warnings||[]).length?`<div class="sect">Safety warnings</div><div>${c.warnings.map(w=>`<span class="chip c-warn">${w.class||w.type||'warning'}</span>`).join('')}</div>`:""}
+    ${c.n_indications?`<div class="sect">Clinical</div><div style="font-size:.8rem">적응증 ${c.n_indications}개 질병 (Open Targets)</div>`:""}
+    ${(c.axes||[]).length?`<div class="sect">Axis scores</div>${c.axes.map(a=>`<div class="mbaxbar"><span class="l">${a.axis}</span><div class="mbbar" style="flex:1"><i style="width:${100*a.score/axmx}%"></i></div><b style="font-size:.74rem">${a.score}</b></div>`).join('')}`:""}
+    <div style="font-size:.68rem;opacity:.45;margin-top:18px">tiers: measured(역가·실측) → curated(IUPHAR·OT) → inferred(2-hop) · 자세한 유도는 Triangulate 의 export</div>`;
+  }
+  async function openMol(id){
+    $('#mbdrawer').classList.add('open');
+    $('#mbdrawerbody').innerHTML='loading…';
+    try{const c=await j('/api/evidence_card?id='+encodeURIComponent(id));
+      $('#mbdrawerbody').innerHTML=cardHTML(c);
+      const mv=$('#molview'); if(mv)mv.innerHTML='<div class="mbcard">'+cardHTML(c)+'</div>';
+    }catch(e){$('#mbdrawerbody').innerHTML='카드를 불러오지 못했습니다.'}
+  }
+  function closeDrawer(){$('#mbdrawer').classList.remove('open')}
+
+  // ── Molecules 검색 ──
+  function wireSearch(){
+    const inp=$('#molq'),sg=$('#molsugg');let t=null;
+    inp.addEventListener('input',()=>{clearTimeout(t);const q=inp.value.trim();
+      if(q.length<2){sg.style.display='none';return}
+      t=setTimeout(async()=>{try{
+        const r=await j('/api/autocomplete?type=molecule&q='+encodeURIComponent(q));
+        sg.innerHTML=(r||[]).slice(0,8).map(x=>`<div onclick="MB.pickMol('${x.id}')">${x.label}</div>`).join('');
+        sg.style.display=sg.innerHTML?'block':'none';
+      }catch(e){sg.style.display='none'}},250);});
+    document.addEventListener('click',ev=>{if(!sg.contains(ev.target)&&ev.target!==inp)sg.style.display='none'});
+  }
+  async function pickMol(id){
+    $('#molsugg').style.display='none';
+    $('#molview').innerHTML='<div class="mbcard">loading…</div>';
+    try{const c=await j('/api/evidence_card?id='+encodeURIComponent(id));
+      $('#molview').innerHTML='<div class="mbcard">'+cardHTML(c)+'</div>';
+    }catch(e){$('#molview').innerHTML='<div class="mbcard">불러오지 못했습니다.</div>'}
+  }
+
+  // ── Validation (정적 — validate_axes.py 2026-11-06 실행 결과) ──
+  const VAL={
+    motor:{key:"motor",p:"p = 0.038 (binomial, top-10% hits 3/8)",median:79.2,
+      rows:[["MPTP",96.8],["Paraquat",97.8],["Haloperidol",96.2],["Rotenone",79.2],["3-NP",9.9]],cls:"pos",
+      },
+    parkinson:{key:"parkinson",p:"p = 0.082 (n=5, underpowered)",median:83.0,
+      rows:[["Reserpine",96.2],["MPTP",90.6],["Paraquat",83.0],["Rotenone",74.5]],cls:"pos",
+      },
+    lifespan:{key:"lifespan",p:"AUROC 0.27 (inverted)",median:null,
+      rows:[["Rapamycin (양성)",97.7],["Aspirin (양성)",89.3],["Resveratrol (음성)",98.0],["Curcumin (음성)",96.6],["Metformin (음성)",92.7]],cls:"neg",
+      }};
+  function renderVal(){
+    const vc=k=>VALC[k]; 
+    $('#valbody').innerHTML=Object.values(VAL).map(v=>`
+      <div class="mbcard" style="margin-bottom:16px">
+        <b>${vc(v.key).title[L]||vc(v.key).title.en}</b> <span style="opacity:.6;font-size:.8rem">· ${v.p}</span>
+        <div style="margin-top:10px">${v.rows.map(r=>`
+          <div class="vrow"><span class="vlab">${r[0]}</span>
+            <div class="vbar ${v.cls}"><i style="width:${r[1]}%"></i></div>
+            <span class="vpct">${r[1]}%</span></div>`).join('')}</div>
+        <div style="font-size:.78rem;opacity:.7;margin-top:8px">${vc(v.key).note[L]||vc(v.key).note.en} <span style="opacity:.6">${T('bar')}</span></div>
+      </div>`).join('')+`
+      <div class="verdict">${VALC.verdict[L]||VALC.verdict.en}</div>`;
+  }
+
+  // ── Methods ──
+  function renderMeth(){
+    const k=(health&&health.kb)||{};
+    const f=n=>n!=null?Number(n).toLocaleString():"—";
+    $('#methbody').innerHTML=`
+      <div class="pipe">
+        <span class="pnode">MGI · CTD · STRING · Reactome</span><span class="parr">→</span>
+        <span class="pnode">assoc 그래프 ${f(k.connections)}</span><span class="parr">→</span>
+        <span class="pnode">2-hop + 초기하검정 + IC</span><span class="parr">→</span>
+        <span class="pnode">가설 ${f(k.hypotheses)}</span><span class="parr">+</span>
+        <span class="pnode">Europe PMC 실시간 Bayesian</span></div>
+      <div class="mbgrid srcgrid">
+        <div class="mbcard"><small>GENES (MGI)</small><div class="n">${f(k.gene)}</div></div>
+        <div class="mbcard"><small>PHENOTYPES (MP)</small><div class="n">${f(k.phenotype)}</div></div>
+        <div class="mbcard"><small>MOLECULES</small><div class="n">${f(k.molecule)}</div></div>
+        <div class="mbcard"><small>AFFINITIES · ChEMBL+IUPHAR</small><div class="n">${f(k.affinities)}</div></div>
+        <div class="mbcard"><small>NEGATIVES · ToxCast</small><div class="n">${f(k.negatives)}</div></div>
+        <div class="mbcard"><small>INFERRED HYPOTHESES</small><div class="n">${f(k.hypotheses)}</div></div>
+      </div>
+      <div class="mbcard" style="margin-top:18px;font-size:.84rem;line-height:1.75">
+        <b>두 층 구조.</b> ① <b>문헌 층(Triangulate)</b> — Europe PMC/PubMed 동시출현을 Beta-Binomial 사후확률과
+        Poisson log-likelihood ratio 로 접합, 2–98% 클램프. ② <b>지식그래프 층(Axes·Molecules)</b> — 공개 DB 6종
+        (ChEMBL 37 · ToxCast v4.3 · NPASS 3.0 · Open Targets 26.06 · Reactome · IUPHAR 2026.2)을
+        InChIKey 27자 정확 일치와 Alliance 오솔로그로 연결, 유전자 공유 2-hop 을 초기하검정 ×
+        표현형 정보량(IC)으로 채점. 모든 레코드에 출처·연결경로(via) 보존, 이름 매칭 불사용.
+        근거 등급: <b>measured</b>(역가·마우스 실측) → <b>curated</b>(IUPHAR·OT) → <b>inferred</b>(2-hop).</div>`;
+  }
+
+  // ── Assay Designer ──
+  function wireAssay(){
+    const sel=$('#asax');
+    const fill=()=>{ if(!axesCache)return;
+      sel.innerHTML=axesCache.map(a=>`<option value="${a.axis}">${(AXNAME[a.axis]&&(AXNAME[a.axis][L]||AXNAME[a.axis].en))||a.axis}</option>`).join(''); };
+    const t=setInterval(()=>{if(axesCache){fill();clearInterval(t)}},800);
+    $('#asgo').onclick=runAssay;
+    $('#asq').addEventListener('keydown',e=>{if(e.key==='Enter')runAssay()});
+  }
+  async function runAssay(){
+    const q=$('#asq').value.trim(), ax=$('#asax').value||'lifespan';
+    if(!q)return;
+    $('#asout').innerHTML='<div class="mbcard">designing… (literature query may take ~10s)</div>';
+    try{
+      const d=await j('/api/assay_design?molecule='+encodeURIComponent(q)+'&axis='+ax);
+      const SIT={untested:'#8A63F5',inferred:'#F5A623',consistent:'#19C37D',conflicting:'#F0269C'};
+      const m=d.molecule;
+      $('#asout').innerHTML=`<div class="mbcard">
+        <div style="display:flex;align-items:baseline;gap:12px;flex-wrap:wrap">
+          <b style="font-size:1.15rem;color:var(--mol)">${m.label}</b>
+          <span style="opacity:.55">× ${d.axis_ko} / ${d.axis}</span>
+          <span class="chip" style="background:${SIT[d.situation]}22;color:${SIT[d.situation]};border:1px solid ${SIT[d.situation]}55">${d.situation} — ${d.situation_ko}</span>
+          ${m.max_clinical_stage?`<span class="chip c-appr">${m.max_clinical_stage==='APPROVAL'?'approved drug':m.max_clinical_stage}</span>`:''}
+          ${m.n_warnings?`<span class="chip c-warn">⚠ ${m.n_warnings}</span>`:''}
+        </div>
+        ${d.prior.length?`<div class="sect" style="font-size:.66rem;letter-spacing:.1em;text-transform:uppercase;opacity:.5;margin:16px 0 6px;font-weight:700">Prior (KB)</div>
+          ${d.prior.map(p=>`<div style="font-size:.84rem;margin:3px 0">${dirArrow(p)}<b>${p.label}</b> <span style="opacity:.6">score ${p.adj_score} · genes ${p.shared_genes}${p.dir_tier?' · '+p.dir_tier:''}</span></div>`).join('')}`:''}
+        ${d.targets.length?`<div class="sect" style="font-size:.66rem;letter-spacing:.1em;text-transform:uppercase;opacity:.5;margin:16px 0 6px;font-weight:700">Targets</div>
+          <div>${d.targets.map(t=>`<span class="chip c-aff">${t.gene} ${t.pchembl}${t.organism==='Mus musculus'?' 🐭':''}</span>`).join('')}</div>`:''}
+        ${d.doses.length?`<div class="sect" style="font-size:.66rem;letter-spacing:.1em;text-transform:uppercase;opacity:.5;margin:16px 0 6px;font-weight:700">Dosing mentioned in literature (frequency, not a recommendation)</div>
+          <div>${d.doses.map(ds=>`<span class="chip" style="background:rgba(122,63,242,.07)">${ds.dose}${ds.route?' · '+ds.route:''} <b>×${ds.n_papers}</b></span>`).join('')}</div>`:''}
+        <div class="sect" style="font-size:.66rem;letter-spacing:.1em;text-transform:uppercase;opacity:.5;margin:16px 0 6px;font-weight:700">Power (n per group)</div>
+        <table style="font-size:.78rem;border-collapse:collapse">${d.power.filter(p=>p.power===0.8).map(p=>`<tr><td style="padding:3px 14px 3px 0">${p.effect}</td><td><b>${p.n_per_group}</b> /group @ 80%</td></tr>`).join('')}</table>
+        <div style="font-size:.72rem;opacity:.6;margin-top:4px">${d.power_note}</div>
+        <div class="sect" style="font-size:.66rem;letter-spacing:.1em;text-transform:uppercase;opacity:.5;margin:16px 0 6px;font-weight:700">Protocol</div>
+        <div style="font-size:.82rem;line-height:1.7">${d.protocol.readout}<br><span style="opacity:.7">${d.protocol.days} · ${d.protocol.stat}</span><br><span style="opacity:.7">${d.protocol.design}</span></div>
+        <div style="font-size:.7rem;opacity:.5;margin-top:14px">${d.caveats.map(c=>'· '+c).join('<br>')}</div>
+      </div>`;
+    }catch(e){$('#asout').innerHTML='<div class="mbcard">'+(window.MOUSEBERT_STATIC
+      ?'Static demo — precomputed designs: <b>sirolimus · metformin</b> (lifespan), <b>MPTP</b> (parkinson), <b>rotenone · haloperidol</b> (motor), <b>donepezil</b> (alzheimer). Any molecule works in the live version.'
+      :T('offline'))+'</div>'}
+  }
+
+  // ── Model Finder ──
+  function wireModel(){
+    $('#mfgo').onclick=runModel;
+    $('#mfq').addEventListener('keydown',e=>{if(e.key==='Enter')runModel()});
+  }
+  async function runModel(){
+    const q=$('#mfq').value.trim(); if(!q)return;
+    $('#mfout').innerHTML='<div class="mbcard">searching… (IMPC query ~5s)</div>';
+    try{
+      const d=await j('/api/model_finder?gene='+encodeURIComponent(q));
+      const g=d.gene, im=d.impc;
+      $('#mfout').innerHTML=`<div class="mbcard">
+        <div style="display:flex;align-items:baseline;gap:12px;flex-wrap:wrap">
+          <b style="font-size:1.15rem;color:var(--gene)">${g.symbol}</b>
+          <span style="opacity:.5;font-size:.76rem">${g.id}</span>
+          <span class="chip" style="background:rgba(122,63,242,.07)">MGI alleles: <b>${d.n_alleles}</b></span>
+          ${im?`<span class="chip ${im.homozygote_lethal?'c-warn':'c-appr'}">${im.homozygote_lethal?'IMPC: homozygote lethal':'IMPC: '+im.n_significant+' significant calls'}</span>`:'<span class="chip" style="opacity:.5">IMPC unreachable</span>'}
+          <a href="${g.mgi_url}" target="_blank" style="font-size:.74rem">MGI ↗</a>
+          ${im?`<a href="${im.url}" target="_blank" style="font-size:.74rem">IMPC ↗</a>`:''}
+          <a href="${g.jax_strains_url}" target="_blank" style="font-size:.74rem">JAX strains ↗</a>
+        </div>
+        ${im&&im.top_phenotypes.length?`<div class="sect" style="font-size:.66rem;letter-spacing:.1em;text-transform:uppercase;opacity:.5;margin:16px 0 6px;font-weight:700">IMPC significant phenotypes</div>
+          <div>${im.top_phenotypes.map(p=>`<span class="chip" style="background:rgba(8,188,212,.08);color:#067A8A">${p.label}${p.n>1?' ×'+p.n:''}</span>`).join('')}</div>`:''}
+        ${d.alleles.length?`<div class="sect" style="font-size:.66rem;letter-spacing:.1em;text-transform:uppercase;opacity:.5;margin:16px 0 6px;font-weight:700">Published alleles (phenotype-annotated)</div>
+          <table style="font-size:.8rem;border-collapse:collapse;width:100%">${d.alleles.filter(a=>a.n_phenotypes>0).map(a=>`
+            <tr><td style="padding:4px 10px 4px 0;white-space:nowrap"><b>${a.symbol.replace(/</g,'&lt;').replace(/>/g,'&gt;')}</b></td>
+            <td style="padding:4px 10px;opacity:.6;white-space:nowrap">MP ${a.n_phenotypes}</td>
+            <td style="padding:4px 0;opacity:.8">${a.top_phenotypes.join(' · ')}</td></tr>`).join('')}</table>`:''}
+        ${d.gene_phenotypes.length?`<div class="sect" style="font-size:.66rem;letter-spacing:.1em;text-transform:uppercase;opacity:.5;margin:16px 0 6px;font-weight:700">Most specific gene-level phenotypes</div>
+          <div>${d.gene_phenotypes.map(p=>`<span class="chip" style="background:rgba(122,63,242,.07)">${p.label}</span>`).join('')}</div>`:''}
+      </div>`;
+    }catch(e){$('#mfout').innerHTML='<div class="mbcard">'+(window.MOUSEBERT_STATIC
+      ?'Static demo — precomputed genes: <b>Mtor · Snca · App · Lrrk2 · Sod1 · Gba1</b>. Any gene works in the live version.'
+      :T('offline'))+'</div>'}
+  }
+
+  // ── init ──
+  async function init(){
+    try{health=await j('/api/health');
+      const k=health.kb||{};
+      $('#mbkb').textContent=`KB ${ (k.gene||0).toLocaleString()} genes · ${(k.molecule||0).toLocaleString()} molecules · ${(k.hypotheses||0).toLocaleString()} hypotheses`;
+    }catch(e){$('#mbkb').textContent='offline';}
+    wireSearch(); wireAssay(); wireModel(); syncLang(); applyLang();
+    loadAxes(); renderVal(); renderMeth(); watchScroll(); heroInit();
+  }
+  setTimeout(init,900);
+  return{go,pickAxis,openMol,closeDrawer,pickMol};
+})();
+</script>
+
+</body>
+</html>

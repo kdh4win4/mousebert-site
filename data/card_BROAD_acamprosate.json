@@ -1,0 +1,1 @@
+{"mol_id":"BROAD:acamprosate","label":"acamprosate","alias_ids":["BROAD:acamprosate"],"evidence":{"best_pchembl":null,"n_mouse_direct":0,"max_clinical_stage":"APPROVAL","n_warnings":0,"cytotox_um":null,"is_natural":false},"top_affinities":[],"iuphar":[],"n_indications":17,"warnings":[],"axes":[{"axis":"motor","score":45.9}]}

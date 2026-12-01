@@ -1,0 +1,1 @@
+{"mol_id":"MESH:C583074","label":"bisphenol AF","alias_ids":["MESH:C583074"],"evidence":{"best_pchembl":null,"n_mouse_direct":0,"max_clinical_stage":null,"n_warnings":0,"cytotox_um":null,"is_natural":false},"top_affinities":[],"iuphar":[],"n_indications":0,"warnings":[],"axes":[{"axis":"neurodegen","score":28.3},{"axis":"lifespan","score":24.7},{"axis":"motor","score":8.5}]}

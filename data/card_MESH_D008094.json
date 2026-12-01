@@ -1,0 +1,1 @@
+{"mol_id":"MESH:D008094","label":"Lithium","alias_ids":["MESH:D008094"],"evidence":{"best_pchembl":null,"n_mouse_direct":0,"max_clinical_stage":"APPROVAL","n_warnings":0,"cytotox_um":null,"is_natural":false},"top_affinities":[],"iuphar":[],"n_indications":10,"warnings":[],"axes":[{"axis":"neurodegen","score":26.6},{"axis":"lifespan","score":16.2},{"axis":"motor","score":9.6}]}
